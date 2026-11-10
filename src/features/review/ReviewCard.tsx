@@ -38,6 +38,7 @@ export function ReviewCard({
   showWhy,
   labels,
   assignee,
+  active = false,
   onToggle,
   onOpen,
 }: {
@@ -53,6 +54,8 @@ export function ReviewCard({
   labels: ReviewLabelRow[]
   /** La personne de l'équipe à qui l'audition est confiée. */
   assignee: { name: string; avatar: string | undefined; isMe: boolean } | null
+  /** La position de revue en cours (gardée en passant de List à Grid). */
+  active?: boolean
   onToggle: () => void
   onOpen: () => void
 }) {
@@ -81,9 +84,10 @@ export function ReviewCard({
 
   return (
     <article
+      id={`audition-${item.application_id}`}
       className={cn(
-        'group/card relative flex flex-col overflow-hidden rounded-card border bg-card shadow-card transition-all',
-        selected ? 'border-ink ring-2 ring-ink' : 'border-line hover:shadow-card-hover',
+        'group/card relative flex scroll-mt-28 flex-col overflow-hidden rounded-card border bg-card shadow-card transition-all',
+        selected ? 'border-ink ring-2 ring-ink' : active ? 'border-ink/40 ring-2 ring-ink/15' : 'border-line hover:shadow-card-hover',
         decided && !selected && 'opacity-80',
       )}
     >

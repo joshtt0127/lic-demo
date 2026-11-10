@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Download, LayoutGrid, Play, Search, X } from 'lucide-react'
 import { Button, FormError } from '@/components/ui'
@@ -12,6 +12,9 @@ import { useCandidatesForRoles, useOrgCasting } from '@/features/studio/queries'
 import { useIntelligenceFeed } from '@/features/intelligence/queries'
 import { BAND_DESCRIPTION, BAND_LABEL, explainReason } from '@/features/intelligence/reasons'
 import { ReviewCard } from '@/features/review/ReviewCard'
+import { ReviewRow } from '@/features/review/ReviewRow'
+import { ViewToggle } from '@/features/review/ViewToggle'
+import { useReviewView } from '@/features/review/viewMode'
 import { WatchMode, type WallAction } from '@/features/review/WatchMode'
 import { SortControl } from '@/features/review/SortControl'
 import { useWallMutations, useWallRoles } from '@/features/wall/queries'
@@ -19,6 +22,7 @@ import { useBatchStatus, useMySeen, useMyVotes, useQueueTapes } from '@/features
 import { useApplicationLabels, useLabelMutations, useOrgLabels } from '@/features/review/labels'
 import {
   DEFAULT_DIR,
+  isDecided as isDecidedStatus,
   buildQueue,
   matchesProgress,
   progress,
@@ -96,6 +100,20 @@ export function ReviewQueuePage() {
   const [localSeen, setLocalSeen] = useState<Set<string>>(new Set())
   const [confirmPass, setConfirmPass] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [view, setView] = useReviewView()
+  const toggleSelected = useCallback(
+    (id: string) =>
+      setSelected((current) => {
+        const next = new Set(current)
+        if (next.has(id)) next.delete(id)
+        else next.add(id)
+        return next
+      }),
+    [],
+  )
+  // La position de revue : l'audition « sous le curseur », gardée d'une vue à l'autre.
+  const [cursor, setCursor] = useState<string | null>(null)
+  const rowRefs = useRef(new Map<string, HTMLDivElement>())
 
   const all = useMemo(() => buildQueue(candidates.data ?? [], feed.data), [candidates.data, feed.data])
   const inRole = useMemo(() => (singleRole ? all.filter((item) => item.role_id === roleId) : all), [all, roleId, singleRole])
@@ -161,6 +179,64 @@ export function ReviewQueuePage() {
   const tapes = useQueueTapes([...visibleIds])
   const stats = progress(inRole, seen, labelled)
 
+  // Changer de vue ne perd pas sa place : on revient à l'audition en cours.
+  const lastView = useRef(view)
+  useEffect(() => {
+    if (lastView.current === view) return
+    lastView.current = view
+    if (!cursor) return
+    requestAnimationFrame(() => document.getElementById(`audition-${cursor}`)?.scrollIntoView({ block: 'center' }))
+  }, [view, cursor])
+
+  const decideOne = useCallback(
+    async (item: QueueItem, status: ApplicationStatus) => {
+      setError(null)
+      const result = await batch.mutateAsync({ ids: [item.application_id], status })
+      if (result.failed.length) setError(`${item.name} could not be updated.`)
+      else toast(`${item.name} → ${APPLICATION_STATUS_LABEL[status]}`)
+    },
+    [batch, toast],
+  )
+
+  // Clavier (vue List) : ↑↓ ou J K pour avancer, Entrée pour regarder, X pour sélectionner, S pour shortlister.
+  useEffect(() => {
+    if (view !== 'list' || watching !== null || reviewing) return
+    const visible = ordered.slice(0, limit)
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return
+      if (event.metaKey || event.ctrlKey || event.altKey || visible.length === 0) return
+      const index = cursor ? visible.findIndex((item) => item.application_id === cursor) : -1
+      const go = (next: number) => {
+        const item = visible[Math.max(0, Math.min(visible.length - 1, next))]
+        setCursor(item.application_id)
+        const row = rowRefs.current.get(item.application_id)
+        row?.focus({ preventScroll: true })
+        row?.scrollIntoView({ block: 'nearest' })
+      }
+      const key = event.key.toLowerCase()
+      if (key === 'arrowdown' || key === 'j') {
+        event.preventDefault()
+        go(index + 1)
+      } else if (key === 'arrowup' || key === 'k') {
+        event.preventDefault()
+        go(index < 0 ? 0 : index - 1)
+      } else if (index >= 0 && key === 'enter') {
+        if (target?.tagName === 'BUTTON' && target.closest('[role=row]') !== rowRefs.current.get(visible[index].application_id)) return
+        event.preventDefault()
+        setWatching(ordered.indexOf(visible[index]))
+      } else if (index >= 0 && key === 'x' && mayReview) {
+        event.preventDefault()
+        toggleSelected(visible[index].application_id)
+      } else if (index >= 0 && key === 's' && mayDecide && !batch.isPending && !isDecidedStatus(visible[index].status)) {
+        event.preventDefault()
+        void decideOne(visible[index], 'shortlisted')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [view, watching, reviewing, ordered, limit, cursor, mayReview, mayDecide, batch.isPending, decideOne])
+
   const loading = casting.isLoading || (roleIds.length > 0 && candidates.isLoading)
   if (loading) {
     return (
@@ -208,13 +284,7 @@ export function ReviewQueuePage() {
 
   const counts = { all: stats.total, unseen: stats.unseen, seen: stats.seen, waiting: stats.waiting, decided: stats.decided }
   const selectedItems = ordered.filter((item) => selected.has(item.application_id))
-  const toggle = (id: string) =>
-    setSelected((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  const toggle = toggleSelected
   const firstUnseen = ordered.findIndex((item) => reviewState(item, seen, labelled) === 'unseen')
 
   function exportCsv(items: QueueItem[]) {
@@ -367,7 +437,9 @@ export function ReviewQueuePage() {
       {/* Barre de tri et progression */}
       <div className="flex flex-col gap-3 rounded-card border border-line bg-card p-3.5 shadow-card">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:gap-6">
+            <ViewToggle view={view} onView={setView} />
+            <div className="min-w-0 flex-1">
             <SortControl
               sort={sort}
               dir={dir}
@@ -375,6 +447,7 @@ export function ReviewQueuePage() {
               onSort={(mode) => setParam('sort', mode === 'intelligence' ? null : mode)}
               onFlip={() => setParam('dir', dir === 'asc' ? 'desc' : 'asc')}
             />
+            </div>
           </div>
           <label className="relative w-full lg:w-56">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -480,6 +553,24 @@ export function ReviewQueuePage() {
 
       {error && <FormError>{error}</FormError>}
 
+      {view === 'list' && ordered.length > 0 && (
+        <p className="-mb-2 hidden text-[12px] text-muted md:block">
+          <kbd className="rounded border border-line bg-card px-1 font-mono text-[11px]">↑</kbd>{' '}
+          <kbd className="rounded border border-line bg-card px-1 font-mono text-[11px]">↓</kbd> move ·{' '}
+          <kbd className="rounded border border-line bg-card px-1 font-mono text-[11px]">Enter</kbd> watch
+          {mayReview && (
+            <>
+              {' '}· <kbd className="rounded border border-line bg-card px-1 font-mono text-[11px]">X</kbd> select
+            </>
+          )}
+          {mayDecide && (
+            <>
+              {' '}· <kbd className="rounded border border-line bg-card px-1 font-mono text-[11px]">S</kbd> shortlist
+            </>
+          )}
+        </p>
+      )}
+
       {inRole.length === 0 ? (
         <EmptyState title="No audition yet" description="Submissions appear here as soon as talents apply." />
       ) : ordered.length === 0 ? (
@@ -503,11 +594,51 @@ export function ReviewQueuePage() {
                     </span>
                   </div>
                 )}
+                {view === 'list' ? (
+                  <div role="grid" aria-label={section.title ?? 'Auditions'} className="overflow-hidden rounded-card border border-line bg-card shadow-card">
+                    {items.map((item) => (
+                      <ReviewRow
+                        key={item.application_id}
+                        ref={(node) => {
+                          if (node) rowRefs.current.set(item.application_id, node)
+                          else rowRefs.current.delete(item.application_id)
+                        }}
+                        item={item}
+                        tape={tapes.data?.[item.application_id]}
+                        state={reviewState(item, seen, labelled)}
+                        myVote={votes.data?.[item.application_id]}
+                        selected={selected.has(item.application_id)}
+                        selectable={mayReview}
+                        active={cursor === item.application_id}
+                        showRole={!singleRole && roles.length > 1}
+                        showWhy={sort === 'intelligence'}
+                        labels={labelsOf(item.application_id)}
+                        assignee={assigneeOf(item.application_id)}
+                        decide={
+                          mayDecide
+                            ? {
+                                busy: batch.isPending,
+                                onShortlist: () => void decideOne(item, 'shortlisted'),
+                                onPass: () => void decideOne(item, 'not_selected'),
+                              }
+                            : null
+                        }
+                        onToggle={() => toggle(item.application_id)}
+                        onFocusRow={() => setCursor(item.application_id)}
+                        onOpen={() => {
+                          setCursor(item.application_id)
+                          setWatching(ordered.indexOf(item))
+                        }}
+                      />
+                    ))}
+                  </div>
+                ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                   {items.map((item) => (
                     <ReviewCard
                       key={item.application_id}
                       item={item}
+                      active={cursor === item.application_id}
                       tape={tapes.data?.[item.application_id]}
                       state={reviewState(item, seen, labelled)}
                       myVote={votes.data?.[item.application_id]}
@@ -518,10 +649,14 @@ export function ReviewQueuePage() {
                       labels={labelsOf(item.application_id)}
                       assignee={assigneeOf(item.application_id)}
                       onToggle={() => toggle(item.application_id)}
-                      onOpen={() => setWatching(ordered.indexOf(item))}
+                      onOpen={() => {
+                        setCursor(item.application_id)
+                        setWatching(ordered.indexOf(item))
+                      }}
                     />
                   ))}
                 </div>
+                )}
               </section>
             )
           })
@@ -655,7 +790,11 @@ export function ReviewQueuePage() {
           items={ordered}
           index={watching}
           onIndex={setWatching}
-          onClose={() => setWatching(null)}
+          onClose={() => {
+            const last = ordered[watching]
+            if (last) setCursor(last.application_id)
+            setWatching(null)
+          }}
           onOpenFullReview={(item) => {
             setWatching(null)
             setReviewing(item)

@@ -193,6 +193,19 @@ Utilitaire `cn()` dans `src/lib/cn.ts`.
   `Review.tsx` : rating + étoiles, other ratings, AI scene analysis, feedback direct à l'acteur) avec un
   compteur **XX / YY** (position dans la file de candidats du rôle) à côté de la nav précédent/suivant.
 
+## Audition Review Queue™ — vues (mémo v2, 10/11)
+
+`/studio/casting/:id/review` s'ouvre en **List View** (`features/review/ReviewRow.tsx`) :
+une ligne dense par audition, vignette vidéo d'abord (durée, lecture, aperçu muet au
+survol), identité, contexte, état unseen/seen/waiting/decided, votes de l'équipe,
+étiquettes, attribution, signal du feed (« Why this audition? » déplié dans la ligne)
+et gestes Shortlist / Pass / Watch. **Grid View** (`ReviewCard`) au choix. Deux
+contrôles indépendants : **View** (`ViewToggle`, mémorisée dans `localStorage`
+`lic:review-queue:view` via `viewMode.ts`) et **Sort** (inchangé, Role seulement en
+vue multi-rôles). Changer de vue garde tri, filtres, sélection et **position de
+revue** (`cursor`, réaffichée au centre). Clavier en List : ↑↓/J K, Entrée = Watch,
+X = sélection, S = shortlist.
+
 ## The Wall™ (`/studio/projects/:id/wall`)
 
 Le mur de casting d'un projet : une carte par rôle, un comédien retenu par carte
