@@ -1,6 +1,8 @@
-import { useState } from 'react'
-import { Camera, Trash2, Upload } from 'lucide-react'
-import { Spinner } from '@/components/ui'
+import { useEffect, useRef, useState } from 'react'
+import { Camera, Trash2, Upload, Video } from 'lucide-react'
+import { Button, Spinner } from '@/components/ui'
+import { EditModal } from '@/components/EditModal'
+import { useAuth } from '@/features/auth/AuthProvider'
 import { FileDropzone, UploadProgress } from '@/components/upload/FileDropzone'
 import { useMediaMutations, useUpdateAccountProfile } from '@/features/talent/queries'
 import { track } from '@/lib/analytics'
@@ -14,7 +16,31 @@ import { RULES } from '@/lib/storage'
  * Uploads to storage, records a `media_assets` row, then points
  * `profiles.avatar_url` at it — the avatar is read back from the profile, so it
  * survives a refresh and shows up in the app shell straight away.
+ *
+ * CHG‑20 : la photo Gravatar de l'adresse est posée d'office si elle existe
+ * (modifiable), « Take a photo » ouvre la caméra, et on peut glisser-déposer
+ * ou coller une image. Chaque photo enregistre `profile_photo_set` et sa source.
  */
+
+type PhotoSource = 'upload' | 'camera' | 'paste' | 'gravatar'
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** La photo Gravatar de cette adresse, ou null. Gravatar accepte le hash SHA‑256 de l'email. */
+async function gravatarFile(email: string): Promise<File | null> {
+  try {
+    const hash = await sha256(email.trim().toLowerCase())
+    const response = await fetch(`https://www.gravatar.com/avatar/${hash}?s=400&d=404`)
+    if (!response.ok) return null
+    const blob = await response.blob()
+    return new File([blob], 'gravatar.jpg', { type: blob.type || 'image/jpeg' })
+  } catch {
+    return null
+  }
+}
 export function AvatarUpload({
   profileId,
   avatarUrl,
@@ -32,14 +58,36 @@ export function AvatarUpload({
   const [error, setError] = useState<string | null>(null)
 
   const busy = percent !== null || updateProfile.isPending
+  const { user } = useAuth()
+  const [camera, setCamera] = useState(false)
 
-  async function handleFile(file: File) {
+  // Gravatar d'office : une seule fois, et seulement sans photo.
+  const triedGravatar = useRef(false)
+  useEffect(() => {
+    if (avatarUrl || !user?.email || triedGravatar.current) return
+    triedGravatar.current = true
+    void gravatarFile(user.email).then((file) => file && handleFile(file, 'gravatar'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avatarUrl, user?.email])
+
+  // Coller une image (⌘V) tant que ce bloc est à l'écran.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const file = [...(event.clipboardData?.files ?? [])].find((item) => item.type.startsWith('image/'))
+      if (file && !busy) void handleFile(file, 'paste')
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  })
+
+  async function handleFile(file: File, source: PhotoSource = 'upload') {
     setError(null)
     setPercent(0)
     try {
       const asset = await media.upload.mutateAsync({ kind: 'avatar', file, onProgress: setPercent })
       await updateProfile.mutateAsync({ avatar_url: asset.url })
       track('media_uploaded', { kind: 'avatar' })
+      track('profile_photo_set', { source })
       onUploaded?.(asset.url)
     } catch (uploadError) {
       setError(errorMessage(uploadError, 'Could not upload your photo'))
@@ -92,6 +140,23 @@ export function AvatarUpload({
         </FileDropzone>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="secondary" icon={<Video className="h-3.5 w-3.5" />} disabled={busy} onClick={() => setCamera(true)}>
+          Take a photo
+        </Button>
+        <span className="text-[12.5px] text-muted">or drop or paste an image</span>
+      </div>
+
+      {camera && (
+        <CameraCapture
+          onClose={() => setCamera(false)}
+          onPhoto={(file) => {
+            setCamera(false)
+            void handleFile(file, 'camera')
+          }}
+        />
+      )}
+
       {percent !== null && <UploadProgress percent={percent} />}
       {error && <p className="text-xs font-medium text-signal-no">{error}</p>}
 
@@ -106,5 +171,61 @@ export function AvatarUpload({
         </button>
       )}
     </div>
+  )
+}
+
+/** « Take a photo » : la caméra du téléphone ou la webcam, une image, et c'est tout. */
+function CameraCapture({ onClose, onPhoto }: { onClose: () => void; onPhoto: (file: File) => void }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    let stream: MediaStream | null = null
+    navigator.mediaDevices
+      ?.getUserMedia({ video: { facingMode: 'user', width: 720, height: 720 }, audio: false })
+      .then((media) => {
+        stream = media
+        if (video.current) {
+          video.current.srcObject = media
+          void video.current.play().then(() => setReady(true))
+        }
+      })
+      .catch(() => setError('The camera is not available. Allow it in your browser, or upload a photo.'))
+    return () => stream?.getTracks().forEach((track) => track.stop())
+  }, [])
+
+  function shoot() {
+    const element = video.current
+    if (!element) return
+    const size = Math.min(element.videoWidth, element.videoHeight)
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    // Carré centré : un avatar est rond, autant cadrer tout de suite.
+    canvas
+      .getContext('2d')
+      ?.drawImage(element, (element.videoWidth - size) / 2, (element.videoHeight - size) / 2, size, size, 0, 0, size, size)
+    canvas.toBlob((blob) => blob && onPhoto(new File([blob], 'camera.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.9)
+  }
+
+  return (
+    <EditModal open title="Take a photo" onClose={onClose}>
+      <div className="flex flex-col items-center gap-4">
+        {error ? (
+          <p className="text-sm text-signal-no">{error}</p>
+        ) : (
+          <video ref={video} muted playsInline className="aspect-square w-full max-w-sm rounded-card bg-ink object-cover" />
+        )}
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={shoot} disabled={!ready} icon={<Camera className="h-4 w-4" />}>
+            Take photo
+          </Button>
+        </div>
+      </div>
+    </EditModal>
   )
 }

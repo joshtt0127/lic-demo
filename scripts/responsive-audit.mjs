@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test'
 const WIDTHS = [1536, 1280, 1024, 768, 430, 375]
 
 const TALENT = ['/talent', '/talent/casting-calls', '/talent/auditions', '/talent/messages', '/talent/notifications', '/talent/profile']
-const STUDIO = ['/studio', '/studio/casting-calls', '/studio/casting-calls/new', '/studio/projects', '/studio/talent', '/studio/calendar', '/studio/reports', '/studio/team', '/studio/settings', '/studio/messages', '/studio/notifications']
+const STUDIO = ['/studio', '/studio/projects', '/studio/talent', '/studio/calendar', '/studio/reports', '/studio/team', '/studio/settings', '/studio/messages', '/studio/notifications']
 const PUBLIC = ['/', '/auth/sign-in', '/auth/sign-up', '/auth/forgot-password']
 
 async function signIn(page, email) {
@@ -103,7 +103,7 @@ for (const [label, email, routes] of [
     // The casting-scoped screens need a real id — take the org's first casting.
     const scoped = []
     if (label === 'studio') {
-      await page.goto('http://localhost:5180/studio/casting-calls')
+      await page.goto('http://localhost:5180/studio/projects')
       await page.waitForTimeout(1500)
       const href = await page
         .locator('a[href^="/studio/casting/"]')

@@ -89,7 +89,7 @@ test('the screens a talent goes through are usable', async ({ page }) => {
 
   await page.goto('/talent/casting-calls')
   await page.waitForTimeout(1200)
-  await scan(page, 'the casting list')
+  await scan(page, 'my projects')
 
   await page.goto('/talent/auditions')
   await page.waitForTimeout(1200)
@@ -159,9 +159,9 @@ test('the screens a production works in are usable', async ({ page }) => {
   await page.waitForTimeout(1500)
   await scan(page, 'the studio home')
 
-  await page.goto('/studio/casting-calls')
+  await page.goto('/studio/projects')
   await page.waitForTimeout(1200)
-  await scan(page, 'the casting list')
+  await scan(page, 'my projects')
 
   await page.goto(`/studio/casting/${casting!.id}`)
   await page.waitForTimeout(1500)

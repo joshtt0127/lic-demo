@@ -1,3 +1,4 @@
+import { summarize } from './commandCenter'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createCasting,
@@ -7,6 +8,7 @@ import {
   getOrgCasting,
   listOrgCastings,
   listProjects,
+  listMyCastings,
   setCastingStatus,
   setProjectPoster,
   deleteCasting,
@@ -938,4 +940,26 @@ export function useSavedSearchMutations(profileId: string | undefined) {
   })
 
   return { save, remove }
+}
+
+// ── Command Center & My Projects (PF7) ───────────────────────────────────────
+
+/** Tous mes projets, toutes organisations, avec les counters de CHG‑4. */
+export function useMyProjects(profileId: string | undefined) {
+  const castings = useQuery({
+    queryKey: ['studio', 'mine', profileId],
+    queryFn: () => listMyCastings(profileId as string),
+    enabled: Boolean(profileId),
+  })
+  const roleIds = (castings.data ?? []).flatMap((casting) => casting.roles.map((role) => role.id))
+  const candidates = useCandidatesForRoles(roleIds)
+  const data =
+    castings.data && (candidates.data || roleIds.length === 0)
+      ? castings.data.map((casting) => summarize(casting, candidates.data ?? []))
+      : undefined
+  return {
+    data,
+    isLoading: castings.isLoading || (roleIds.length > 0 && candidates.isLoading),
+    error: castings.error ?? candidates.error,
+  }
 }

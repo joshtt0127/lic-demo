@@ -671,7 +671,7 @@ export function WallPage() {
           title="No roles on this project yet"
           description="The Wall shows one card per role. Add roles to a casting call of this project and they appear here, in order of importance."
           action={
-            <Link to="/studio/casting-calls" className="text-sm font-semibold text-link hover:underline">
+            <Link to="/studio/projects" className="text-sm font-semibold text-link hover:underline">
               Go to casting calls
             </Link>
           }

@@ -30,8 +30,7 @@ const PASSWORD = env.DEMO_PASSWORD || 'LetItCast2026!'
 const PUBLIC = ['/', '/pitch', '/auth/sign-in', '/auth/sign-up', '/auth/forgot-password']
 const STUDIO = [
   '/studio',
-  '/studio/casting-calls',
-  '/studio/casting-calls/new',
+
   '/studio/projects',
   '/studio/talent',
   '/studio/calendar',
@@ -111,8 +110,8 @@ async function visit(label, routes, email) {
    * trouver un identifiant réel, ce qu'on fait en suivant le premier lien.
    */
   if (label === 'studio') {
-    route = '/studio/casting-calls'
-    await page.goto(`${BASE}/studio/casting-calls`, { waitUntil: 'domcontentloaded' })
+    route = '/studio/projects'
+    await page.goto(`${BASE}/studio/projects`, { waitUntil: 'domcontentloaded' })
     await page.waitForTimeout(2000)
     const href = await page
       .locator('a[href^="/studio/casting/"]')

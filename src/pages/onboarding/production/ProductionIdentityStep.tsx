@@ -9,6 +9,7 @@ import { displayName } from '@/lib/access'
 import { errorMessage } from '@/lib/supabase'
 import { hasSharedAccess } from '@/data/repositories/teamAccess'
 import { CountryField } from '../CountryField'
+import { ProductionRoleField, joinProductionRole } from '@/components/form/ProductionRoleField'
 
 /** Production step 1 — who you are on the production side. */
 export function ProductionIdentityStep() {
@@ -18,10 +19,10 @@ export function ProductionIdentityStep() {
   const [form, setForm] = useState({
     firstName: profile?.first_name ?? '',
     lastName: profile?.last_name ?? '',
-    jobTitle: '',
     city: profile?.city ?? '',
     country: profile?.country ?? '',
   })
+  const [role, setRole] = useState({ choice: '', other: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -48,7 +49,7 @@ export function ProductionIdentityStep() {
         city: form.city.trim() || null,
         country: form.country.trim() || null,
       })
-      await upsertProductionProfile(profile.id, { job_title: form.jobTitle.trim() || null })
+      await upsertProductionProfile(profile.id, { job_title: joinProductionRole(role.choice, role.other) })
       await refreshProfile()
       // Invité (Member d'une organisation ou Guest d'un projet) : pas d'étape
       // organisation, il arrive directement sur ce qu'on lui a partagé.
@@ -102,14 +103,10 @@ export function ProductionIdentityStep() {
         />
       </div>
 
-      <TextField
-        label="Job title"
-        plainLabel
-        optional
-        fieldSize="lg"
-        placeholder="Casting director, Producer, Assistant…"
-        value={form.jobTitle}
-        onChange={set('jobTitle')}
+      <ProductionRoleField
+        choice={role.choice}
+        other={role.other}
+        onChange={setRole}
       />
 
       <div className="grid gap-5 sm:grid-cols-2">

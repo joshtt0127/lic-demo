@@ -210,7 +210,7 @@ export function CastingDashboardPage() {
     return (
       <div className="flex flex-col gap-4">
         <FormError>{errorMessage(casting.error, 'This casting call is not available')}</FormError>
-        <Link to="/studio/casting-calls" className="text-sm font-semibold text-link hover:underline">
+        <Link to="/studio/projects" className="text-sm font-semibold text-link hover:underline">
           Back to casting calls
         </Link>
       </div>

@@ -32,7 +32,7 @@ const TONES: Record<string, string> = {
 function destination(type: string, entityType: string | null, base: string): string {
   if (type === 'message' || entityType === 'conversation') return `${base}/messages`
   if (type === 'application_status' || entityType === 'application') {
-    return base === '/talent' ? '/talent/auditions' : '/studio/casting-calls'
+    return base === '/talent' ? '/talent/auditions' : '/studio/projects'
   }
   return `${base}/casting-calls`
 }

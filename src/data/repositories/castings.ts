@@ -129,7 +129,9 @@ export type CastingWithProject = CastingCallRow & {
     | 'shooting_end'
     | 'shooting_location'
     | 'synopsis'
-  > | null
+  > & Partial<Pick<ProjectRow, 'status' | 'org_id' | 'setup_step'>> & {
+    organizations?: { name: string } | null
+  } | null
   roles: RoleRow[]
 }
 
@@ -137,7 +139,8 @@ const CASTING_SELECT = `
   *,
   projects (
     id, title, production_type, company_name, poster_url, genre,
-    shooting_start, shooting_end, shooting_location, synopsis
+    shooting_start, shooting_end, shooting_location, synopsis, status, org_id, setup_step,
+    organizations ( name )
   ),
   roles (*)
 `
@@ -195,6 +198,39 @@ export async function listOrgCastings(orgId: string): Promise<CastingWithProject
     .order('created_at', { ascending: false })
   if (error) throw error
   return ((data ?? []) as unknown as CastingJoin[]).map(shapeCasting)
+}
+
+/**
+ * Tous les projets sur lesquels je travaille, toutes organisations confondues
+ * (Member ou Guest), plus ceux des organisations dont je suis Owner ou Admin
+ * (PF7, multi-organisation). Chaque projet porte le nom de son organisation.
+ */
+export async function listMyCastings(profileId: string): Promise<CastingWithProject[]> {
+  const [{ data: mine, error: mineError }, { data: adminOf, error: adminError }] = await Promise.all([
+    supabase.from('project_members').select('project_id').eq('profile_id', profileId),
+    supabase.from('organization_members').select('org_id').eq('profile_id', profileId).eq('status', 'active').in('role', ['owner', 'admin']),
+  ])
+  if (mineError) throw mineError
+  if (adminError) throw adminError
+  const ids = new Set((mine ?? []).map((row) => row.project_id))
+  const orgIds = (adminOf ?? []).map((row) => row.org_id)
+  if (orgIds.length > 0) {
+    const { data: orgProjects, error } = await supabase.from('projects').select('id').in('org_id', orgIds)
+    if (error) throw error
+    for (const row of orgProjects ?? []) ids.add(row.id)
+  }
+  if (ids.size === 0) return []
+  const { data, error } = await supabase
+    .from('casting_calls')
+    .select(CASTING_SELECT)
+    .in('project_id', [...ids])
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  // Un casting par projet : le premier.
+  const seen = new Set<string>()
+  return ((data ?? []) as unknown as CastingJoin[])
+    .filter((row) => (seen.has(row.project_id) ? false : (seen.add(row.project_id), true)))
+    .map(shapeCasting)
 }
 
 export async function getOrgCasting(id: string): Promise<CastingWithProject | null> {

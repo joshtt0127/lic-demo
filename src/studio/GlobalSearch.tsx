@@ -96,6 +96,8 @@ export function GlobalSearch({ orgId }: { orgId: string | undefined }) {
         }}
         placeholder="Search for talent, project, role…"
         aria-label="Search talent"
+        role="combobox"
+        aria-autocomplete="list"
         aria-expanded={open && term.length >= 2}
         aria-controls="global-search-results"
         className="h-12 w-full rounded-field border border-line bg-card pl-12 pr-4 text-[15px] text-ink outline-none transition-colors placeholder:text-muted hover:border-ink/20 focus:border-ink/30"

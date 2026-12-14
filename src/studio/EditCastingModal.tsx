@@ -215,7 +215,7 @@ export function EditCastingModal({
     try {
       await mutations.deleteCasting.mutateAsync(casting.id)
       toast('Casting deleted')
-      navigate('/studio/casting-calls', { replace: true })
+      navigate('/studio/projects', { replace: true })
     } catch (deleteError) {
       setError(errorMessage(deleteError, 'This casting could not be deleted'))
     }

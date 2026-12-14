@@ -173,7 +173,7 @@ export function NewCastingPage() {
         description={`You are ${organization.name}'s ${organization.role.replace('_', ' ')}. Ask an owner or a casting director to create it — you will still review the candidates.`}
         action={
           <Link
-            to="/studio/casting-calls"
+            to="/studio/projects"
             className="inline-flex h-11 items-center rounded-field bg-ink px-5 text-[14px] font-bold text-white"
           >
             Back to castings
@@ -348,7 +348,7 @@ export function NewCastingPage() {
     <div className="mx-auto flex w-full max-w-[860px] flex-col gap-6">
       <div>
         <button
-          onClick={() => navigate('/studio/casting-calls')}
+          onClick={() => navigate('/studio/projects')}
           className="-ml-2 inline-flex h-9 items-center gap-1.5 rounded-btn px-2 text-sm font-medium text-muted transition-colors hover:bg-ink/5 hover:text-ink"
         >
           <ArrowLeft className="h-4 w-4" />

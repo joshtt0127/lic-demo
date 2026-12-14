@@ -119,12 +119,8 @@ export const router = createBrowserRouter([
             index: true,
             lazy: freshChunk(async () => ({ Component: (await import('./studio/StudioHome')).StudioHome })),
           },
-          {
-            path: 'casting-calls',
-            lazy: freshChunk(async () => ({
-              Component: (await import('./studio/CastingCallsPage')).CastingCallsPage,
-            })),
-          },
+          // Projects et Casting calls ne font plus qu'un : My Projects (CHG‑10).
+          { path: 'casting-calls', element: <Navigate to="/studio/projects" replace /> },
           {
             // New project replaces New casting (CHG‑12) : un formulaire vierge, toujours.
             path: 'casting-calls/new',
@@ -212,7 +208,7 @@ export const router = createBrowserRouter([
           },
           // The old fixture dashboard lived here; the casting list is its real
           // equivalent, and a casting call has its own dashboard.
-          { path: 'dashboard', element: <Navigate to="/studio/casting-calls" replace /> },
+          { path: 'dashboard', element: <Navigate to="/studio/projects" replace /> },
           { path: 'search', element: <Navigate to="/studio" replace /> },
           { path: '*', element: <Navigate to="/studio" replace /> },
         ],

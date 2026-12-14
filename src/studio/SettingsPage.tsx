@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { SegmentedControl } from '@/components/form/SegmentedControl'
 import { MessageTemplates } from '@/features/talents/MessageTemplates'
@@ -16,12 +16,13 @@ import {
 import { TextArea } from '@/components/EditModal'
 import { Skeleton } from '@/components/Skeleton'
 import { AvatarUpload } from '@/components/upload/AvatarUpload'
+import { ProductionRoleField, joinProductionRole, splitProductionRole } from '@/components/form/ProductionRoleField'
 import { FileDropzone, UploadProgress } from '@/components/upload/FileDropzone'
 import { useToast } from '@/components/Toast'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useCurrentOrganization, useOrganizationMutations } from '@/features/organizations/queries'
 import { useMediaMutations } from '@/features/talent/queries'
-import { updateProfile, upsertProductionProfile } from '@/data/repositories/profiles'
+import { getProductionProfile, updateProfile, upsertProductionProfile } from '@/data/repositories/profiles'
 import { can, displayName, ORG_ROLE_LABEL } from '@/lib/access'
 import { errorMessage } from '@/lib/supabase'
 import { CountryField } from '@/pages/onboarding/CountryField'
@@ -52,8 +53,17 @@ export function SettingsPage() {
     lastName: profile?.last_name ?? '',
     city: profile?.city ?? '',
     country: profile?.country ?? '',
-    jobTitle: '',
+    roleChoice: '',
+    roleOther: '',
   })
+  // La fonction enregistrée, rechargée : sinon « Save » l'effacerait.
+  useEffect(() => {
+    if (!profile?.id) return
+    void getProductionProfile(profile.id).then((row) => {
+      const { choice, other } = splitProductionRole(row?.job_title)
+      setMe((current) => (current.roleChoice ? current : { ...current, roleChoice: choice, roleOther: other }))
+    })
+  }, [profile?.id])
   const [org, setOrg] = useState({
     name: '',
     companyType: '',
@@ -101,7 +111,7 @@ export function SettingsPage() {
         city: me.city.trim() || null,
         country: me.country.trim() || null,
       })
-      await upsertProductionProfile(profile.id, { job_title: me.jobTitle.trim() || null })
+      await upsertProductionProfile(profile.id, { job_title: joinProductionRole(me.roleChoice, me.roleOther) })
       await refreshProfile()
       toast('Profile saved')
     } catch (saveError) {
@@ -229,14 +239,10 @@ export function SettingsPage() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <TextField
-            label="Job title"
-            plainLabel
-            optional
-            fieldSize="lg"
-            placeholder="Casting director"
-            value={me.jobTitle}
-            onChange={(event) => setMe((current) => ({ ...current, jobTitle: event.target.value }))}
+          <ProductionRoleField
+            choice={me.roleChoice}
+            other={me.roleOther}
+            onChange={({ choice, other }) => setMe((current) => ({ ...current, roleChoice: choice, roleOther: other }))}
           />
           <TextField
             label="City"

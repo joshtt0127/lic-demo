@@ -21,6 +21,7 @@ export type AnalyticsEvent =
   | 'profile_updated'
   | 'profile_completed'
   | 'media_uploaded'
+  | 'profile_photo_set'
   | 'organization_created'
   | 'project_created'
   | 'project_duplicated'

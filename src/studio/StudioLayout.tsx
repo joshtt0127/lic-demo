@@ -4,7 +4,6 @@ import { AnimatePresence } from 'framer-motion'
 import {
   Bell,
   CalendarDays,
-  Clapperboard,
   FolderOpen,
   Home,
   Inbox,
@@ -48,8 +47,7 @@ export function StudioLayout() {
 
   const nav = [
     { to: '/studio', label: 'Home', icon: Home, end: true, badge: 0 },
-    { to: '/studio/casting-calls', label: 'Casting calls', icon: Clapperboard, badge: 0 },
-    { to: '/studio/projects', label: 'Projects', icon: FolderOpen, badge: 0 },
+    { to: '/studio/projects', label: 'My Projects', icon: FolderOpen, badge: 0 },
     {
       to: '/studio/messages',
       label: 'Inbox',
