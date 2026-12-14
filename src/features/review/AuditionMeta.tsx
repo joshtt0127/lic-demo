@@ -1,3 +1,4 @@
+import { CHECK_LABEL } from '@/features/intelligence/reasons'
 import { MessageCircle } from 'lucide-react'
 import { Tag } from '@/components/ui'
 import { APPLICATION_STATUS_LABEL, APPLICATION_STATUS_TONE } from '@/lib/format'
@@ -47,6 +48,21 @@ export function TeamInitials({ ratings: all, ratedOnly = false }: { ratings: Tea
         </li>
       ))}
     </ul>
+  )
+}
+
+/** CHG‑2 : « Incomplete », avec les vérifications manquées au survol. */
+export function IncompleteBadge({ missing }: { missing: string[] }) {
+  if (missing.length === 0) return null
+  const detail = missing.map((code) => CHECK_LABEL[code] ?? code).join(' · ')
+  return (
+    <span
+      title={`Missing: ${detail}`}
+      aria-label={`Incomplete submission. Missing: ${detail}`}
+      className="inline-flex h-6 items-center rounded-full border border-dashed border-signal-maybe px-2 text-[11px] font-semibold text-ink"
+    >
+      Incomplete
+    </span>
   )
 }
 

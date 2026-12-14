@@ -505,6 +505,8 @@ export type WallRoleViewRow = {
   actor_name: string | null
   self_tape_id: string | null
   duration_s: number | null
+  /** Null : rôle encore en Draft, grisé jusqu'à « Publish role ». */
+  published_at: string | null
 }
 
 export type ApplicationRow = {
@@ -724,6 +726,7 @@ export type AttentionReason =
   /** Écarté chez nous alors que l'équipe l'avait remarqué (vote good, étiquette positive). */
   | { code: 'passed_but_noted'; castings: number; good_votes: number; labels: number; project: string | null; label_names?: string[] }
   | { code: 'team_waiting'; votes: number }
+  | { code: 'rating_conflict'; yes: number; no: number }
   | { code: 'rewatched'; times: number }
   | { code: 'watched_fully' }
   | { code: 'new_to_you' }

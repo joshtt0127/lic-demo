@@ -22,7 +22,7 @@ import type { TeamRating } from '@/features/review/AuditionMeta'
 import { useWallMutations, useWallPlacements } from '@/features/wall/queries'
 import { useBatchStatus, useQueueTapes } from '@/features/review/queries'
 import { useApplicationLabels, useLabelMutations, useOrgLabels } from '@/features/review/labels'
-import { DEFAULT_DIR, buildQueue, parseSortMode, sortQueue, toCsv, type QueueItem, type SortDir } from '@/features/review/sort'
+import { DEFAULT_DIR, buildQueue, isIncomplete, parseSortMode, sortQueue, toCsv, type QueueItem, type SortDir } from '@/features/review/sort'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { usePlaylistMutations, usePlaylists } from '@/features/review/playlists'
 import { useCommentCounts, useProjectAccess, useProjectTeam, useTeamRatings, useTeamViews } from '@/features/projects/access'
@@ -76,6 +76,20 @@ export function CastingRoomPage() {
   const [newPlaylist, setNewPlaylist] = useState<string | null>(null)
   const team = useProjectTeam(projectId)
   const solo = isSolo(access)
+
+  // CHG‑8, Large team : chaque Reviewer arrive sur sa queue (« Assigned to me »).
+  const queueDefaulted = useRef(false)
+  useEffect(() => {
+    if (queueDefaulted.current || !access) return
+    queueDefaulted.current = true
+    if (access.mode === 'large_team' && access.role === 'reviewer' && !new URLSearchParams(window.location.search).has('assigned')) {
+      setParam('assigned', 'me')
+    }
+  }, [access]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // CHG‑8, Large team : un Decider réattribue la queue entière d'un Reviewer.
+  const [reassignFrom, setReassignFrom] = useState('')
+  const [reassignTo, setReassignTo] = useState('')
   const mayRate = canRate(access)
   // « Place on Wall » pose sur My simulation : jamais un statut, jamais Live.
   const myWall = useWallPlacements(projectId, MY_SIMULATION)
@@ -95,6 +109,7 @@ export function CastingRoomPage() {
   const statusFilter = params.get('status') as CandidateStatus | null
   const labelId = params.get('label')
   const playlistId = params.get('playlist')
+  const incompleteOnly = params.get('incomplete') === '1'
   const assignedFilter = params.get('assigned')
   // Toujours à partir de l'URL courante : deux filtres posés coup sur coup ne s'écrasent pas.
   const setParam = (key: string, value: string | null) => {
@@ -190,13 +205,14 @@ export function CastingRoomPage() {
       }
       if (playlistId && !(playlists.data?.find((playlist) => playlist.id === playlistId)?.applicationIds ?? []).includes(item.application_id)) return false
       if (labelId && !(applied.data?.[item.application_id] ?? []).includes(labelId)) return false
+      if (incompleteOnly && !isIncomplete(item)) return false
       if (assignedFilter && !solo) {
         const assignee = assignments.data?.[item.application_id]
         if (assignedFilter === 'none' ? assignee : assignee !== (assignedFilter === 'me' ? profile?.id : assignedFilter)) return false
       }
       return true
     })
-  }, [inRole, query, statusFilter, rating, by, teamRatings.data, playlistId, playlists.data, labelId, applied.data, assignedFilter, solo, assignments.data, profile?.id])
+  }, [inRole, query, statusFilter, rating, by, teamRatings.data, playlistId, playlists.data, labelId, applied.data, incompleteOnly, assignedFilter, solo, assignments.data, profile?.id])
   const sections = useMemo(() => sortQueue(filtered, sort, dir, LANES), [filtered, sort, dir])
   const ordered = useMemo(() => sections.flatMap((section) => section.items), [sections])
 
@@ -223,7 +239,7 @@ export function CastingRoomPage() {
   const tapes = useQueueTapes(view === 'board' ? [] : shownIds)
   const views = useTeamViews(shownIds)
   const comments = useCommentCounts(shownIds)
-  const filtering = Boolean(query.trim() || statusFilter || rating || by || labelId || playlistId || (assignedFilter && !solo))
+  const filtering = Boolean(query.trim() || statusFilter || rating || by || labelId || playlistId || incompleteOnly || (assignedFilter && !solo))
   const nameOf = (id: string | null) =>
     id === profile?.id ? 'You' : raters.find((member) => member.profileId === id)?.name ?? 'someone'
   // Rules : « 12 submissions for Harry Wise · rated Yes by Nora · Shortlisted ».
@@ -234,6 +250,7 @@ export function CastingRoomPage() {
     assignedFilter && !solo && (assignedFilter === 'none' ? 'Unassigned' : assignedFilter === 'me' ? 'Assigned to me' : `Assigned to ${nameOf(assignedFilter)}`),
     labelId && `Label: ${(orgLabels.data ?? []).find((label) => label.id === labelId)?.name ?? ''}`,
     playlistId && `Playlist: ${(playlists.data ?? []).find((playlist) => playlist.id === playlistId)?.name ?? ''}`,
+    incompleteOnly && 'Incomplete',
     query.trim() && `“${query.trim()}”`,
   ].filter(Boolean) as string[]
   const newAuditions = useMemo(() => ordered.filter((item) => item.status === 'submitted'), [ordered])
@@ -474,13 +491,22 @@ export function CastingRoomPage() {
     }
   }
 
+  const queueOf = (memberId: string) => all.filter((item) => assignments.data?.[item.application_id] === memberId).map((item) => item.application_id)
+  async function reassignQueue() {
+    const ids = queueOf(reassignFrom)
+    if (!reassignFrom || !reassignTo || ids.length === 0) return
+    await assignTo(ids, reassignTo)
+    setReassignFrom('')
+    setReassignTo('')
+  }
+
   const selectedItems = ordered.filter((item) => selected.has(item.application_id))
   const roleCount = (key: string) => (key === 'all' ? all.length : all.filter((item) => item.role_id === key).length)
   const clearFilters = () => {
     setParams(
       () => {
         const next = new URLSearchParams(window.location.search)
-        for (const key of ['rating', 'by', 'status', 'label', 'assigned', 'playlist']) next.delete(key)
+        for (const key of ['rating', 'by', 'status', 'label', 'assigned', 'playlist', 'incomplete']) next.delete(key)
         return next
       },
       { replace: true },
@@ -592,6 +618,43 @@ export function CastingRoomPage() {
         </div>
       )}
 
+      {access?.mode === 'large_team' && canEditProject(access) && raters.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 text-[13px]" aria-label="Reassign a queue">
+          <span className="font-semibold text-ink">Reassign a queue</span>
+          <select
+            aria-label="Queue to reassign"
+            value={reassignFrom}
+            onChange={(event) => setReassignFrom(event.target.value)}
+            className="h-8 rounded-full border border-line bg-card px-3 text-[12.5px] font-semibold text-ink"
+          >
+            <option value="">From…</option>
+            {raters.map((member) => (
+              <option key={member.profileId} value={member.profileId}>
+                {member.name} ({queueOf(member.profileId).length})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="New owner of the queue"
+            value={reassignTo}
+            onChange={(event) => setReassignTo(event.target.value)}
+            className="h-8 rounded-full border border-line bg-card px-3 text-[12.5px] font-semibold text-ink"
+          >
+            <option value="">To…</option>
+            {raters
+              .filter((member) => member.profileId !== reassignFrom)
+              .map((member) => (
+                <option key={member.profileId} value={member.profileId}>
+                  {member.name}
+                </option>
+              ))}
+          </select>
+          <Button size="sm" variant="secondary" disabled={!reassignFrom || !reassignTo || queueOf(reassignFrom).length === 0 || assign.isPending} onClick={() => void reassignQueue()}>
+            Reassign
+          </Button>
+        </div>
+      )}
+
       {/* View, sort, filters */}
       <div className="flex flex-col gap-3 rounded-card border border-line bg-card p-3.5 shadow-card">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -668,6 +731,17 @@ export function CastingRoomPage() {
               />
             </>
           )}
+          <button
+            type="button"
+            aria-pressed={incompleteOnly}
+            onClick={() => setParam('incomplete', incompleteOnly ? null : '1')}
+            className={cn(
+              'h-8 rounded-full border px-3 text-[12.5px] font-semibold',
+              incompleteOnly ? 'border-ink bg-ink text-white' : 'border-line bg-card text-ink',
+            )}
+          >
+            Incomplete ({inRole.filter(isIncomplete).length})
+          </button>
           <FilterSelect
             label="Playlist"
             value={playlistId}

@@ -3,8 +3,8 @@ import { useRef } from 'react'
 import { Check, Play, Sparkles } from 'lucide-react'
 import { Avatar } from '@/components/ui'
 import { cn } from '@/lib/cn'
-import { CommentBubble, StatusViews, TeamInitials, type TeamRating } from './AuditionMeta'
-import { isDecided, type QueueItem } from './sort'
+import { CommentBubble, IncompleteBadge, StatusViews, TeamInitials, type TeamRating } from './AuditionMeta'
+import { isDecided, missingChecks, type QueueItem } from './sort'
 import type { QueueTape } from './queries'
 
 export function formatSeconds(seconds: number | null | undefined) {
@@ -144,6 +144,7 @@ export function ReviewCard({
 
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11.5px]">
           <StatusViews status={item.status} views={views} />
+            <IncompleteBadge missing={missingChecks(item)} />
           {ratings && <TeamInitials ratings={ratings} ratedOnly />}
           <CommentBubble count={comments} onOpen={onComments} />
         </div>

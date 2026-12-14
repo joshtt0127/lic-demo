@@ -116,7 +116,8 @@ export function attentionLines(list: ProjectSummary[]): AttentionLine[] {
       lines.push({ ...base, id: `cb-${summary.projectId}`, title: `${summary.callbacks} callback${summary.callbacks > 1 ? 's' : ''} waiting`, href: roomUrl(summary, 'callback'), tone: 'blue' })
     }
     // Un désaccord d'équipe ouvre le player sur cette audition (PF7 #6).
-    for (const disagreement of summary.disagreements.slice(0, 2)) {
+    // CHG‑8 : le désaccord remonte chez celui qui tranche, le Decider.
+    for (const disagreement of summary.casting.iDecide === false ? [] : summary.disagreements.slice(0, 2)) {
       lines.push({
         ...base,
         id: `split-${disagreement.applicationId}`,

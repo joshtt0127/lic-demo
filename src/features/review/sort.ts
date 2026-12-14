@@ -69,6 +69,22 @@ const time = (value: string | null) => (value ? Date.parse(value) : 0)
 const byName = (a: QueueItem, b: QueueItem) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 const byNewest = (a: QueueItem, b: QueueItem) => time(b.submitted_at ?? b.created_at) - time(a.submitted_at ?? a.created_at)
 
+/**
+ * CHG‑2 : une candidature incomplète est signalée et filtrable. Elle l'est
+ * quand le Discovery Signal la dit partielle ou maigre, ou, sans feed, quand
+ * il n'y a pas de self-tape. Rend les vérifications manquées (vide si complète).
+ */
+export function missingChecks(item: QueueItem): string[] {
+  if (item.feed) {
+    if (item.feed.readiness !== 'partial' && item.feed.readiness !== 'thin') return []
+    const missed = (item.feed.checks ?? []).filter((check) => check.ok === false).map((check) => check.code)
+    return missed.length > 0 ? missed : ['self_tape']
+  }
+  return item.has_self_tape ? [] : ['self_tape']
+}
+
+export const isIncomplete = (item: QueueItem) => missingChecks(item).length > 0
+
 export function buildQueue(candidates: CandidateViewRow[], feed: IntelligenceFeedRow[] | undefined): QueueItem[] {
   const byId = new Map((feed ?? []).map((row) => [row.application_id, row]))
   return candidates

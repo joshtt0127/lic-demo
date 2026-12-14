@@ -2,9 +2,9 @@ import { AddToPlaylist } from '@/features/review/playlists'
 import { forwardRef, useRef } from 'react'
 import { Check, Film, Play, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/cn'
-import { CommentBubble, StatusViews, TeamInitials, type TeamRating } from './AuditionMeta'
+import { CommentBubble, IncompleteBadge, StatusViews, TeamInitials, type TeamRating } from './AuditionMeta'
 import { formatSeconds } from './ReviewCard'
-import { isDecided, type QueueItem } from './sort'
+import { isDecided, missingChecks, type QueueItem } from './sort'
 import type { QueueTape } from './queries'
 
 /**
@@ -152,6 +152,7 @@ export const ReviewRow = forwardRef<
           <p className="truncate text-[12.5px] text-muted">{roleSelected ? item.role_name : item.name}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11.5px]">
             <StatusViews status={item.status} views={views} />
+            <IncompleteBadge missing={missingChecks(item)} />
             {ratings && <TeamInitials ratings={ratings} ratedOnly />}
             <CommentBubble count={comments} onOpen={onComments} />
           </div>

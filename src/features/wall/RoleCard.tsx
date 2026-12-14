@@ -171,8 +171,15 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
         !arranging && !presentation && 'hover:-translate-y-0.5 hover:shadow-card-hover',
         arranging && 'cursor-grab active:cursor-grabbing',
         dropHint && 'border-ink/30',
+        // Flow PF3 : un rôle ajouté à un projet Live reste grisé jusqu'à « Publish role ».
+        !role.published_at && !presentation && 'opacity-60',
       )}
     >
+      {!role.published_at && !presentation && (
+        <span className="absolute right-3 top-3 z-10 rounded-full bg-ink/80 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-label text-white">
+          Draft
+        </span>
+      )}
       {dropHint && (
         <span
           aria-hidden

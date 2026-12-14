@@ -133,6 +133,8 @@ export type CastingWithProject = CastingCallRow & {
     organizations?: { name: string } | null
   } | null
   roles: RoleRow[]
+  /** Renseigné par listMyCastings : je peux trancher sur ce projet (Decider, Owner, Admin). */
+  iDecide?: boolean
 }
 
 const CASTING_SELECT = `
@@ -207,17 +209,22 @@ export async function listOrgCastings(orgId: string): Promise<CastingWithProject
  */
 export async function listMyCastings(profileId: string): Promise<CastingWithProject[]> {
   const [{ data: mine, error: mineError }, { data: adminOf, error: adminError }] = await Promise.all([
-    supabase.from('project_members').select('project_id').eq('profile_id', profileId),
+    supabase.from('project_members').select('project_id, project_role').eq('profile_id', profileId),
     supabase.from('organization_members').select('org_id').eq('profile_id', profileId).eq('status', 'active').in('role', ['owner', 'admin']),
   ])
   if (mineError) throw mineError
   if (adminError) throw adminError
   const ids = new Set((mine ?? []).map((row) => row.project_id))
+  // Qui tranche (CHG‑8) : Decider du projet, ou Owner / Admin de son organisation.
+  const decides = new Set((mine ?? []).filter((row) => row.project_role === 'decider').map((row) => row.project_id))
   const orgIds = (adminOf ?? []).map((row) => row.org_id)
   if (orgIds.length > 0) {
     const { data: orgProjects, error } = await supabase.from('projects').select('id').in('org_id', orgIds)
     if (error) throw error
-    for (const row of orgProjects ?? []) ids.add(row.id)
+    for (const row of orgProjects ?? []) {
+      ids.add(row.id)
+      decides.add(row.id)
+    }
   }
   if (ids.size === 0) return []
   const { data, error } = await supabase
@@ -230,7 +237,7 @@ export async function listMyCastings(profileId: string): Promise<CastingWithProj
   const seen = new Set<string>()
   return ((data ?? []) as unknown as CastingJoin[])
     .filter((row) => (seen.has(row.project_id) ? false : (seen.add(row.project_id), true)))
-    .map(shapeCasting)
+    .map((row) => ({ ...shapeCasting(row), iDecide: decides.has(row.project_id) }))
 }
 
 export async function getOrgCasting(id: string): Promise<CastingWithProject | null> {

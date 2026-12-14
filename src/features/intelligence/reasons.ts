@@ -56,6 +56,8 @@ export function explainReason(reason: AttentionReason): string {
         .join(' and ')
       return `Passed on ${where} after ${what || 'a positive note'} from your team`
     }
+    case 'rating_conflict':
+      return `The team disagrees: ${reason.yes} Yes, ${reason.no} No`
     case 'team_waiting':
       return reason.votes === 1
         ? 'A teammate voted and nobody has decided'
@@ -195,6 +197,8 @@ export function describeSignal(reason: AttentionReason): Signal {
       return { kind: 'talent', title: 'Cast by other productions', detail: `${line}. Your team has no history with this talent yet.`, source: FROM_GRAPH }
     case 'called_back_elsewhere':
       return { kind: 'talent', title: 'Called back by other productions', detail: `${line}. Your team has no history with this talent yet.`, source: FROM_GRAPH }
+    case 'rating_conflict':
+      return { kind: 'team', title: 'Your team disagrees', detail: `${line}. The Decider makes the call.`, source: FROM_CASTING }
     case 'team_waiting':
       return { kind: 'team', title: 'Team votes are in, no decision yet', detail: `${line}.`, source: FROM_CASTING }
     case 'rewatched':
