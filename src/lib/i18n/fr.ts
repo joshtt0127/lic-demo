@@ -163,6 +163,12 @@ export const fr: Record<string, string> = {
   'profile.unavailable': 'Indisponible',
   'profile.union': 'Syndicat',
   'profile.website': 'Site web',
+  'profile.imdb': 'IMDb',
+  'profile.resume': 'CV (lien)',
+  'profile.reel': 'Bande démo',
+  'profile.instagram': 'Instagram',
+  'profile.tiktok': 'TikTok',
+  'profile.links': 'Liens',
   'profile.year': 'Année',
 
   // ── Profile completion ──

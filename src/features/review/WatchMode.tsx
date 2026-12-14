@@ -7,6 +7,10 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { useCurrentOrganization } from '@/features/organizations/queries'
 import { useProjectAccess, useProjectTeam } from '@/features/projects/access'
 import { MessageTalentModal } from '@/features/messaging/MessageTalentModal'
+import { AddToPlaylist, useTalentTapes } from '@/features/review/playlists'
+import { tapeUrl, type TalentTape } from '@/data/repositories/playlists'
+import { useTalentProfile } from '@/features/talent/queries'
+import { formatDateShort } from '@/lib/format'
 import { RequestCallbackModal } from '@/studio/RequestCallbackModal'
 import { useCandidateNotes, useCandidateReviews, useSelfTape, useStudioMutations } from '@/features/studio/queries'
 import { useRecordEngagement } from '@/features/intelligence/queries'
@@ -115,7 +119,10 @@ export function WatchMode({
   }, [focusComments, item?.application_id])
   const tape = useSelfTape(item?.application_id)
   // La file a déjà signé les tapes visibles : la lecture démarre sans attendre.
-  const src = (item && tapes?.[item.application_id]?.url) || tape.data?.url
+  const talentTapes = useTalentTapes(item?.talent_id, item?.casting_call_id)
+  const [picked, setPicked] = useState<{ applicationId: string; tapeId: string; url: string } | null>(null)
+  const pickedHere = picked && picked.applicationId === item?.application_id ? picked : null
+  const src = pickedHere?.url || (item && tapes?.[item.application_id]?.url) || tape.data?.url
   const nextSrc = items[index + 1] ? tapes?.[items[index + 1].application_id]?.url : undefined
   const reviews = useCandidateReviews(item?.application_id)
   const engagement = useRecordEngagement()
@@ -278,9 +285,24 @@ export function WatchMode({
             {[item.role_name, item.city].filter(Boolean).join(' · ')}
           </p>
         </div>
-        <span className="hidden font-mono text-[13px] text-white/60 sm:inline">
-          {index + 1} / {items.length}
-        </span>
+        <label className="hidden items-center gap-2 sm:flex">
+          <span className="sr-only">Go to audition</span>
+          <select
+            aria-label="Go to audition"
+            value={index}
+            onChange={(event) => onIndex(Number(event.target.value))}
+            className="h-9 max-w-[220px] rounded-btn border border-white/15 bg-white/5 px-2 font-mono text-[12.5px] text-white"
+          >
+            {items.map((candidate, position) => (
+              <option key={candidate.application_id} value={position} className="text-ink">
+                {position + 1}. {candidate.name} · {candidate.role_name}
+              </option>
+            ))}
+          </select>
+          <span className="font-mono text-[12.5px] text-white/55">
+            {items.length} audition{items.length === 1 ? '' : 's'}
+          </span>
+        </label>
         <button type="button" onClick={prev} disabled={index === 0} aria-label="Previous audition" className="flex h-10 w-10 items-center justify-center rounded-btn text-white/80 hover:bg-white/10 disabled:opacity-30">
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -293,10 +315,10 @@ export function WatchMode({
       </header>
 
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex min-h-0 items-center justify-center bg-black p-3 sm:p-6">
+        <div className="flex min-h-0 flex-col items-center justify-center gap-3 bg-black p-3 sm:p-6">
           {src ? (
             <video
-              key={item.application_id}
+              key={`${item.application_id}-${pickedHere?.tapeId ?? 'latest'}`}
               ref={videoRef}
               src={src}
               controls
@@ -321,6 +343,20 @@ export function WatchMode({
           ) : (
             <p className="text-[14px] text-white/60">No self-tape for this audition yet.</p>
           )}
+          {(talentTapes.data?.length ?? 0) > 1 && (
+            <TapeStrip
+              tapes={talentTapes.data ?? []}
+              currentId={pickedHere?.tapeId ?? talentTapes.data!.filter((t) => t.applicationId === item.application_id).at(-1)?.id}
+              onPick={async (picked) => {
+                const url = await tapeUrl(picked)
+                if (picked.applicationId !== item.application_id) {
+                  const position = items.findIndex((candidate) => candidate.application_id === picked.applicationId)
+                  if (position >= 0) onIndex(position)
+                }
+                setPicked({ applicationId: picked.applicationId, tapeId: picked.id, url })
+              }}
+            />
+          )}
           {/* La suivante se charge pendant qu'on regarde : Watch & Advance sans attente. */}
           {nextSrc && <video key={`next-${nextSrc}`} src={nextSrc} preload="auto" muted hidden aria-hidden />}
         </div>
@@ -338,6 +374,8 @@ export function WatchMode({
               Full review, notes & AI read
             </button>
           </div>
+
+          <TalentCard talentId={item.talent_id} />
 
           {reasons.length > 0 && (
             <details className="group">
@@ -501,6 +539,7 @@ export function WatchMode({
           >
             <MessageSquare className="h-3.5 w-3.5" /> Message this talent
           </button>
+          <AddToPlaylist projectId={item.project_id} applicationId={item.application_id} tone="dark" />
 
           <section ref={commentsRef}>
             <p className="text-label font-semibold uppercase tracking-label text-white/50">Comments</p>
@@ -621,6 +660,87 @@ function WallSection({ item, wall }: { item: QueueItem; wall: WallAction }) {
           ? `Replaces ${actorName} on the ${item.role_name} card — nothing is erased.`
           : 'A provisional choice for the team — it never books the actor.'}
       </p>
+    </section>
+  )
+}
+
+/** Toutes les tapes du talent sur ce casting, datées : un clic change la vidéo. */
+function TapeStrip({ tapes, currentId, onPick }: { tapes: TalentTape[]; currentId: string | undefined; onPick: (tape: TalentTape) => void }) {
+  return (
+    <ul aria-label="All tapes for this casting" className="flex max-w-5xl flex-wrap justify-center gap-2">
+      {tapes.map((tape, position) => (
+        <li key={tape.id}>
+          <button
+            type="button"
+            aria-current={tape.id === currentId}
+            onClick={() => onPick(tape)}
+            className={`flex flex-col items-start rounded-btn border px-3 py-1.5 text-left text-[12px] ${tape.id === currentId ? 'border-white bg-white/10 text-white' : 'border-white/15 text-white/65 hover:border-white/40'}`}
+          >
+            <span className="font-semibold">{position === 0 ? 'Audition' : `Take ${position + 1}`} · {tape.roleName}</span>
+            <span className="font-mono text-[11px] opacity-70">{formatDateShort(tape.submittedAt)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const LINKS: { key: 'imdb_url' | 'resume_url' | 'reel_url' | 'website' | 'instagram_url' | 'tiktok_url'; label: string }[] = [
+  { key: 'imdb_url', label: 'IMDb' },
+  { key: 'resume_url', label: 'Resume' },
+  { key: 'reel_url', label: 'Reel' },
+  { key: 'website', label: 'Website' },
+  { key: 'instagram_url', label: 'Instagram' },
+  { key: 'tiktok_url', label: 'TikTok' },
+]
+
+const safeHref = (value: string) => (/^https?:\/\//i.test(value) ? value : `https://${value}`)
+
+/** Fiche talent du player : photo, lieu, taille, langues, agence et contact, liens. */
+function TalentCard({ talentId }: { talentId: string }) {
+  const full = useTalentProfile(talentId).data
+  if (!full) return null
+  const { profile, talent, languages } = full
+  const place = [profile.city, profile.country].filter(Boolean).join(', ')
+  const links = LINKS.filter((link) => talent[link.key])
+  const facts = [
+    place && ['Location', place],
+    talent.height_cm && ['Height', `${talent.height_cm} cm`],
+    languages.length > 0 && ['Languages', languages.map((language) => language.name).join(', ')],
+    talent.agency_name && ['Agency', talent.agency_name],
+    talent.agent_name && ['Agent', talent.agent_name],
+    talent.agent_email && ['Email', talent.agent_email],
+    talent.agent_phone && ['Phone', talent.agent_phone],
+  ].filter(Boolean) as [string, string][]
+  return (
+    <section aria-label="Talent" className="rounded-field border border-white/10 p-3">
+      <div className="flex items-center gap-3">
+        <Avatar src={profile.avatar_url ?? undefined} name={`${profile.first_name ?? ''} ${profile.last_name ?? ''}`} size="md" />
+        <a href={`/studio/talent/${talentId}`} target="_blank" rel="noreferrer" className="text-[14px] font-bold hover:underline">
+          {talent.professional_name || `${profile.first_name ?? ''} ${profile.last_name ?? ''}`}
+        </a>
+      </div>
+      {facts.length > 0 && (
+        <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12.5px]">
+          {facts.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-white/45">{label}</dt>
+              <dd className="truncate text-white/85">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {links.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-1.5">
+          {links.map((link) => (
+            <li key={link.key}>
+              <a href={safeHref(talent[link.key] as string)} target="_blank" rel="noreferrer" className="inline-flex h-7 items-center rounded-full border border-white/15 px-2.5 text-[12px] font-semibold text-white/80 hover:border-white/40">
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

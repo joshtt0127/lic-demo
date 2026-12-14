@@ -1,3 +1,4 @@
+import { AddToPlaylist } from '@/features/review/playlists'
 import { forwardRef, useRef } from 'react'
 import { Check, Film, Play, Sparkles } from 'lucide-react'
 import { Avatar } from '@/components/ui'
@@ -174,6 +175,9 @@ export const ReviewRow = forwardRef<
 
         {/* gestes courants */}
         <div className="hidden shrink-0 items-center justify-end gap-1.5 sm:flex" onClick={(event) => event.stopPropagation()}>
+          <span className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100">
+            <AddToPlaylist projectId={item.project_id} applicationId={item.application_id} compact />
+          </span>
           <button
             type="button"
             onClick={onOpen}

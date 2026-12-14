@@ -153,8 +153,28 @@ export type TalentProfileRow = {
   agent_name: string | null
   agent_email: string | null
   agent_phone: string | null
+  imdb_url?: string | null
+  resume_url?: string | null
+  reel_url?: string | null
+  instagram_url?: string | null
+  tiktok_url?: string | null
   created_at: string
   updated_at: string
+}
+
+export type ReviewPlaylistRow = {
+  id: string
+  project_id: string
+  name: string
+  created_by: string
+  created_at: string
+}
+
+export type ReviewPlaylistItemRow = {
+  playlist_id: string
+  application_id: string
+  added_by: string
+  added_at: string
 }
 
 export type ProductionProfileRow = {
@@ -1050,6 +1070,8 @@ export type Database = {
       profiles: Writable<ProfileRow, 'id'>
       talent_profiles: Writable<TalentProfileRow, 'profile_id'>
       production_profiles: Writable<ProductionProfileRow, 'profile_id'>
+      review_playlists: Writable<ReviewPlaylistRow, 'project_id' | 'name'>
+      review_playlist_items: Writable<ReviewPlaylistItemRow, 'playlist_id' | 'application_id'>
       skills: Writable<SkillRow, 'name'>
       languages: Writable<LanguageRow, 'code' | 'name'>
       talent_skills: Writable<TalentSkillRow, 'talent_id' | 'skill_id'>

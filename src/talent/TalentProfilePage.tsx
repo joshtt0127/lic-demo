@@ -546,6 +546,9 @@ function ProfileView({ data }: { data: TalentProfileFull }) {
           {data.talent.website && (
             <InfoRow label={t('profile.website')} value={data.talent.website.replace(/^https?:\/\//, '')} link />
           )}
+          {LINK_KEYS.filter((key) => data.talent[key]).map((key) => (
+            <InfoRow key={key} label={t(LINK_LABEL[key])} value={(data.talent[key] as string).replace(/^https?:\/\//, '')} link />
+          ))}
         </Card>
       </div>
 
@@ -1132,6 +1135,11 @@ function DetailsModal({
     availability: 'available' | 'on_project' | 'unavailable'
     union_name: string | null
     website: string | null
+    imdb_url: string | null
+    resume_url: string | null
+    reel_url: string | null
+    instagram_url: string | null
+    tiktok_url: string | null
   }) => void
 }) {
   const t = useT()
@@ -1141,6 +1149,11 @@ function DetailsModal({
     availability: data.talent.availability,
     union: data.talent.union_name ?? '',
     website: data.talent.website ?? '',
+    imdb_url: data.talent.imdb_url ?? '',
+    resume_url: data.talent.resume_url ?? '',
+    reel_url: data.talent.reel_url ?? '',
+    instagram_url: data.talent.instagram_url ?? '',
+    tiktok_url: data.talent.tiktok_url ?? '',
   })
   const [error, setError] = useState<string | null>(null)
 
@@ -1155,7 +1168,8 @@ function DetailsModal({
           setError('Enter a height in cm between 50 and 260')
           return
         }
-        if (form.website && !/^https?:\/\/.+\..+/.test(form.website.trim())) {
+        const urls = [form.website, ...LINK_KEYS.map((key) => form[key])]
+        if (urls.some((url) => url.trim() && !/^https?:\/\/.+\..+/.test(url.trim()))) {
           setError('Enter a full URL, starting with https://')
           return
         }
@@ -1165,6 +1179,11 @@ function DetailsModal({
           availability: form.availability,
           union_name: form.union.trim() || null,
           website: form.website.trim() || null,
+          imdb_url: form.imdb_url.trim() || null,
+          resume_url: form.resume_url.trim() || null,
+          reel_url: form.reel_url.trim() || null,
+          instagram_url: form.instagram_url.trim() || null,
+          tiktok_url: form.tiktok_url.trim() || null,
         })
       }}
     >
@@ -1205,9 +1224,27 @@ function DetailsModal({
           placeholder="https://…"
         />
       </Field>
+      {LINK_KEYS.map((key) => (
+        <Field key={key} label={t(LINK_LABEL[key])}>
+          <TextInput
+            value={form[key]}
+            onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))}
+            placeholder="https://…"
+          />
+        </Field>
+      ))}
     </EditModal>
   )
 }
+
+const LINK_KEYS = ['imdb_url', 'resume_url', 'reel_url', 'instagram_url', 'tiktok_url'] as const
+const LINK_LABEL = {
+  imdb_url: 'profile.imdb',
+  resume_url: 'profile.resume',
+  reel_url: 'profile.reel',
+  instagram_url: 'profile.instagram',
+  tiktok_url: 'profile.tiktok',
+} as const
 
 function LanguagesModal({
   open,

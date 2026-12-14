@@ -24,6 +24,7 @@ import { useBatchStatus, useQueueTapes } from '@/features/review/queries'
 import { useApplicationLabels, useLabelMutations, useOrgLabels } from '@/features/review/labels'
 import { DEFAULT_DIR, buildQueue, parseSortMode, sortQueue, toCsv, type QueueItem, type SortDir } from '@/features/review/sort'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
+import { usePlaylistMutations, usePlaylists } from '@/features/review/playlists'
 import { useCommentCounts, useProjectAccess, useProjectTeam, useTeamRatings, useTeamViews } from '@/features/projects/access'
 import { listTalentContacts } from '@/data/repositories/projectTeam'
 import { CandidateReviewModal } from '@/studio/CandidateReviewModal'
@@ -70,6 +71,9 @@ export function CastingRoomPage() {
   const casting = useOrgCasting(castingId)
   const projectId = casting.data?.project_id
   const access = useProjectAccess(projectId).data
+  const playlists = usePlaylists(projectId)
+  const playlistMutations = usePlaylistMutations(projectId)
+  const [newPlaylist, setNewPlaylist] = useState<string | null>(null)
   const team = useProjectTeam(projectId)
   const solo = isSolo(access)
   const mayRate = canRate(access)
@@ -90,13 +94,21 @@ export function CastingRoomPage() {
   const by = params.get('by')
   const statusFilter = params.get('status') as CandidateStatus | null
   const labelId = params.get('label')
+  const playlistId = params.get('playlist')
   const assignedFilter = params.get('assigned')
+  // Toujours à partir de l'URL courante : deux filtres posés coup sur coup ne s'écrasent pas.
   const setParam = (key: string, value: string | null) => {
-    const next = new URLSearchParams(params)
-    if (value === null) next.delete(key)
-    else next.set(key, value)
-    if (key === 'sort') next.delete('dir')
-    setParams(next, { replace: true })
+    setParams(
+      () => {
+        // L'URL réelle : la copie du routeur peut avoir une mise à jour de retard.
+        const next = new URLSearchParams(window.location.search)
+        if (value === null) next.delete(key)
+        else next.set(key, value)
+        if (key === 'sort') next.delete('dir')
+        return next
+      },
+      { replace: true },
+    )
     setPage(0)
   }
 
@@ -163,11 +175,17 @@ export function CastingRoomPage() {
     return inRole.filter((item) => {
       if (needle && !item.name.toLowerCase().includes(needle)) return false
       if (statusFilter && candidateStatus(item.status) !== statusFilter) return false
-      if (rating === 'yes' && item.good_count === 0) return false
-      if (rating === 'maybe' && item.maybe_count === 0) return false
-      if (rating === 'no' && item.no_count === 0) return false
-      if (rating === 'none' && item.good_count + item.maybe_count + item.no_count > 0) return false
-      if (by && !(teamRatings.data?.[item.application_id] ?? []).some((vote) => vote.reviewerId === by)) return false
+      // Rating et By se combinent : « Not rated by You », « Yes by Sarah »…
+      if (by) {
+        const vote = (teamRatings.data?.[item.application_id] ?? []).find((entry) => entry.reviewerId === by)?.vote ?? null
+        if (rating === 'none' ? vote !== null : rating ? vote !== (rating === 'yes' ? 'good' : rating) : vote === null) return false
+      } else {
+        if (rating === 'yes' && item.good_count === 0) return false
+        if (rating === 'maybe' && item.maybe_count === 0) return false
+        if (rating === 'no' && item.no_count === 0) return false
+        if (rating === 'none' && item.good_count + item.maybe_count + item.no_count > 0) return false
+      }
+      if (playlistId && !(playlists.data?.find((playlist) => playlist.id === playlistId)?.applicationIds ?? []).includes(item.application_id)) return false
       if (labelId && !(applied.data?.[item.application_id] ?? []).includes(labelId)) return false
       if (assignedFilter && !solo) {
         const assignee = assignments.data?.[item.application_id]
@@ -175,7 +193,7 @@ export function CastingRoomPage() {
       }
       return true
     })
-  }, [inRole, query, statusFilter, rating, by, teamRatings.data, labelId, applied.data, assignedFilter, solo, assignments.data, profile?.id])
+  }, [inRole, query, statusFilter, rating, by, teamRatings.data, playlistId, playlists.data, labelId, applied.data, assignedFilter, solo, assignments.data, profile?.id])
   const sections = useMemo(() => sortQueue(filtered, sort, dir, LANES), [filtered, sort, dir])
   const ordered = useMemo(() => sections.flatMap((section) => section.items), [sections])
 
@@ -189,7 +207,18 @@ export function CastingRoomPage() {
   const tapes = useQueueTapes(view === 'board' ? [] : shownIds)
   const views = useTeamViews(shownIds)
   const comments = useCommentCounts(shownIds)
-  const filtering = Boolean(query.trim() || statusFilter || rating || by || labelId || (assignedFilter && !solo))
+  const filtering = Boolean(query.trim() || statusFilter || rating || by || labelId || playlistId || (assignedFilter && !solo))
+  const nameOf = (id: string | null) =>
+    id === profile?.id ? 'You' : raters.find((member) => member.profileId === id)?.name ?? 'someone'
+  const RATING_WORD: Record<string, string> = { yes: 'Rated Yes', maybe: 'Rated Maybe', no: 'Rated No', none: 'Not rated' }
+  const describedFilters = [
+    statusFilter && APPLICATION_STATUS_LABEL[statusFilter],
+    rating && by ? `${RATING_WORD[rating]} by ${nameOf(by)}` : rating ? RATING_WORD[rating] : by ? `Rated by ${nameOf(by)}` : null,
+    assignedFilter && !solo && (assignedFilter === 'none' ? 'Assigned to nobody' : `Assigned to ${assignedFilter === 'me' ? 'You' : nameOf(assignedFilter)}`),
+    labelId && `Label: ${(orgLabels.data ?? []).find((label) => label.id === labelId)?.name ?? ''}`,
+    playlistId && `Playlist: ${(playlists.data ?? []).find((playlist) => playlist.id === playlistId)?.name ?? ''}`,
+    query.trim() && `“${query.trim()}”`,
+  ].filter(Boolean) as string[]
   const newAuditions = useMemo(() => ordered.filter((item) => item.status === 'submitted'), [ordered])
 
   // Switching view keeps the place: back to the audition in progress.
@@ -372,9 +401,14 @@ export function CastingRoomPage() {
   const selectedItems = ordered.filter((item) => selected.has(item.application_id))
   const roleCount = (key: string) => (key === 'all' ? all.length : all.filter((item) => item.role_id === key).length)
   const clearFilters = () => {
-    const next = new URLSearchParams(params)
-    for (const key of ['rating', 'by', 'status', 'label', 'assigned']) next.delete(key)
-    setParams(next, { replace: true })
+    setParams(
+      () => {
+        const next = new URLSearchParams(window.location.search)
+        for (const key of ['rating', 'by', 'status', 'label', 'assigned', 'playlist']) next.delete(key)
+        return next
+      },
+      { replace: true },
+    )
     setQuery('')
     setPage(0)
   }
@@ -525,6 +559,43 @@ export function CastingRoomPage() {
               />
             </>
           )}
+          <FilterSelect
+            label="Playlist"
+            value={playlistId}
+            onChange={(value) => (value === '__new' ? setNewPlaylist('') : setParam('playlist', value))}
+            options={[
+              ...(playlists.data ?? []).map((playlist) => ({ value: playlist.id, label: `${playlist.name} (${playlist.applicationIds.length})` })),
+              { value: '__new', label: '+ Create new' },
+            ]}
+          />
+          {newPlaylist !== null && (
+            <form
+              className="flex items-center gap-1.5"
+              onSubmit={async (event) => {
+                event.preventDefault()
+                if (!newPlaylist.trim()) return
+                try {
+                  const created = await playlistMutations.create.mutateAsync(newPlaylist)
+                  setNewPlaylist(null)
+                  setParam('playlist', created.id)
+                } catch (createError) {
+                  setError(errorMessage(createError, 'Could not create the playlist'))
+                }
+              }}
+            >
+              <input
+                autoFocus
+                aria-label="New playlist name"
+                placeholder="Playlist name"
+                maxLength={60}
+                value={newPlaylist}
+                onChange={(event) => setNewPlaylist(event.target.value)}
+                className="h-8 w-40 rounded-full border border-line px-3 text-[12.5px]"
+              />
+              <button type="submit" className="h-8 rounded-full bg-ink px-3 text-[12.5px] font-semibold text-white">Create</button>
+              <button type="button" onClick={() => setNewPlaylist(null)} className="h-8 rounded-full px-2 text-[12.5px] text-muted">Cancel</button>
+            </form>
+          )}
           {(orgLabels.data ?? []).length > 0 && (
             <FilterSelect
               label="Label"
@@ -536,7 +607,7 @@ export function CastingRoomPage() {
         </div>
 
         <p className="text-[13px] text-ink" aria-live="polite">
-          {resultSentence(ordered.length, inRole.length, focusRole?.name, filtering)}
+          {resultSentence(ordered.length, inRole.length, focusRole?.name, filtering, describedFilters)}
           {filtering && (
             <button type="button" onClick={clearFilters} className="ml-2 font-semibold text-link hover:underline">
               Clear filters
@@ -818,11 +889,18 @@ const LANES = {
 }
 
 /** « 12 auditions for Chloé match your filters » — updates with every filter. */
-export function resultSentence(shown: number, total: number, roleName: string | undefined, filtering: boolean): string {
+export function resultSentence(
+  shown: number,
+  total: number,
+  roleName: string | undefined,
+  filtering: boolean,
+  described: string[] = [],
+): string {
   const noun = (count: number) => `audition${count === 1 ? '' : 's'}`
   const scope = roleName ? ` for ${roleName}` : ''
   if (!filtering) return `${total.toLocaleString('en-US')} ${noun(total)}${scope}.`
-  return `${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${noun(total)}${scope} match your filters.`
+  const what = described.length > 0 ? `: ${described.join(' · ')}` : ''
+  return `${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${noun(total)}${scope} match your filters${what}.`
 }
 
 function FilterSelect({

@@ -8,12 +8,12 @@ const MODES: Record<SortMode, { label: string; icon: typeof Sparkles; explain: (
   intelligence: {
     label: 'Intelligence Feed',
     icon: Sparkles,
-    explain: () => 'Talents your team already knows, ranked by its memory of them.',
+    explain: () => 'Lit by memory: the strongest signals rise first. Judgment stays human. Intelligence guides the eye.',
   },
   discovery: {
     label: 'Discovery',
     icon: Compass,
-    explain: () => 'Talents your team has never rated. No prior data is never read as no potential.',
+    explain: () => 'A system that remembers must also discover. Talents your team has never rated.',
   },
   date: {
     label: 'Submission Date',

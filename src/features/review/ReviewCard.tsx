@@ -1,3 +1,4 @@
+import { AddToPlaylist } from '@/features/review/playlists'
 import { useRef } from 'react'
 import { Check, Film, Play, Sparkles } from 'lucide-react'
 import { Avatar } from '@/components/ui'
@@ -76,7 +77,7 @@ export function ReviewCard({
     <article
       id={`audition-${item.application_id}`}
       className={cn(
-        'group/card relative flex scroll-mt-28 flex-col overflow-hidden rounded-card border bg-card shadow-card transition-all',
+        'group/card relative flex scroll-mt-28 flex-col rounded-card border bg-card shadow-card transition-all',
         selected ? 'border-ink ring-2 ring-ink' : active ? 'border-ink/40 ring-2 ring-ink/15' : 'border-line hover:shadow-card-hover',
         decided && !selected && 'opacity-80',
       )}
@@ -87,7 +88,7 @@ export function ReviewCard({
         onMouseEnter={() => preview(true)}
         onMouseLeave={() => preview(false)}
         aria-label={`Watch ${item.name}’s audition`}
-        className="relative block aspect-video w-full overflow-hidden bg-ink"
+        className="relative block aspect-video w-full overflow-hidden rounded-t-card bg-ink"
       >
         {tape ? (
           <video
@@ -177,6 +178,9 @@ export function ReviewCard({
           </p>
         )}
 
+        <span className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/card:opacity-100">
+          <AddToPlaylist projectId={item.project_id} applicationId={item.application_id} compact />
+        </span>
         <button
           type="button"
           onClick={onOpen}
