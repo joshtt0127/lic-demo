@@ -32,7 +32,6 @@ const STUDIO = [
   '/studio',
 
   '/studio/projects',
-  '/studio/talent',
   '/studio/calendar',
   '/studio/reports',
   '/studio/team',

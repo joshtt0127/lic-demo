@@ -51,7 +51,7 @@ import type {
   RoleStatus,
 } from '@/types/database'
 import type { RoleInput } from '@/data/repositories/castings'
-import { RoleForm } from './NewCastingPage'
+import { RoleForm } from './RoleForm'
 import { ProjectTeamTab } from '@/features/projects/ProjectTeamTab'
 import { InviteTalentsModal } from '@/features/talents/InviteTalentsModal'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'

@@ -14,20 +14,8 @@ import { join } from 'node:path'
 
 const ROOT = 'src'
 const MOUNTED_DIRS = ['src/pages', 'src/talent', 'src/studio', 'src/features', 'src/components']
-// Screens the router never mounts (kept as design references).
-const UNMOUNTED = new Set([
-  'src/studio/HomeFeed.tsx',
-  'src/studio/Dashboard.tsx',
-  'src/studio/CommandCenter.tsx',
-  'src/studio/SelectionConsole.tsx',
-  'src/studio/RoleReview.tsx',
-  'src/studio/Review.tsx',
-  'src/studio/Search.tsx',
-  'src/studio/Wall.tsx',
-  'src/studio/NewCasting.tsx',
-  'src/studio/Projects.tsx',
-  'src/studio/TalentProfile.tsx',
-])
+// Every screen left in src/ is mounted: the old fixture screens were deleted.
+const UNMOUNTED = new Set([])
 
 function walk(dir) {
   const out = []

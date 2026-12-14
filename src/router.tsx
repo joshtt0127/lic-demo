@@ -16,10 +16,8 @@ import {
 /**
  * Routes.
  *
- * Only screens backed by real data are mounted. The former fixture screens
- * (`studio/Dashboard`, `studio/SelectionConsole`, `app/*`…) stay in the repo as
- * the base for the slices that will connect them, but they are not reachable —
- * a route that shows invented numbers is worse than no route.
+ * Only screens backed by real data are mounted: a route that shows invented
+ * numbers is worse than no route. The old fixture studio screens are gone.
  *
  * **Loading**: the landing page and the auth screens ship in the first chunk,
  * because that is what a first visit needs. Everything else is behind

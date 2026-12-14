@@ -43,6 +43,17 @@ test('a project stays Draft until Publish, then lives through Selection and back
     await expect(page.getByText('Give your project a title')).toBeVisible()
     await expect(page.getByLabel('Title', { exact: true })).toBeFocused()
 
+    // Un Title tapé puis abandonné : le Draft est gardé, sans cliquer (CHG‑12).
+    const left = `Left Behind ${stamp}`
+    await page.getByLabel('Title', { exact: true }).fill(left)
+    await expect(page.getByText('Draft saved')).toBeVisible({ timeout: 20_000 })
+    await expect(page).toHaveURL(/\/studio\/projects\/[0-9a-f-]+\/setup\?step=1/)
+    await page.reload()
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue(left, { timeout: 20_000 })
+    const { data: kept } = await admin.from('projects').select('status').eq('title', left).single()
+    expect(kept!.status).toBe('draft')
+
+    await page.goto('/studio/projects/new')
     const title = `Harbour Line ${stamp}`
     await createProject(page, { title, role: 'Inès', publish: false })
     // A second role, unchecked at Review & publish: it stays Draft.

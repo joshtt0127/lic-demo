@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, Copy, Pencil, Plus, Send, Trash2, Users } from 'lucide-react'
@@ -51,7 +51,7 @@ import { formatDate } from '@/lib/format'
 import { errorMessage } from '@/lib/supabase'
 import { cn } from '@/lib/cn'
 import type { ProjectRoleDb, RoleRow, TeamModeDb } from '@/types/database'
-import { PRODUCTION_TYPES, RoleForm } from './NewCastingPage'
+import { PRODUCTION_TYPES, RoleForm } from './RoleForm'
 
 /**
  * New project (User Flow Production, PF3 · S‑10 to S‑13 ; CHG‑12).
@@ -382,21 +382,12 @@ function ProjectStep({
     toast('Brief applied: check the fields below')
   }
 
-  async function save() {
-    setError(null)
-    // A Draft exists once it has a Title. The rest is checked at « Publish ».
-    const next: Partial<Record<FieldKey, string>> = {}
-    if (!form.title.trim()) next.title = 'Give your project a title'
-    if (form.deadline && new Date(form.deadline) <= new Date()) next.deadline = 'Choose a deadline in the future'
-    setErrors(next)
-    const first = (Object.keys(next) as FieldKey[])[0]
-    if (first) {
-      revealField(fieldId(first))
-      return
-    }
+  // CHG‑12 : le Draft existe dès qu'il a un Title, et s'enregistre au fil de la saisie.
+  const draftId = useRef<string | null>(setup?.project.id ?? null)
+  const castingId = useRef<string | null>(setup?.casting?.id ?? null)
+  const [autosaved, setAutosaved] = useState<'idle' | 'saving' | 'saved'>('idle')
 
-    setBusy(true)
-    try {
+  async function write(validDeadline: boolean): Promise<string> {
       const projectInput = {
         title: form.title,
         productionType: form.productionType,
@@ -416,17 +407,18 @@ function ProjectStep({
         title: form.title,
         description: form.instructions || null,
         location: form.location || null,
-        deadlineAt: form.deadline ? new Date(`${form.deadline}T23:59:00`).toISOString() : null,
+        deadlineAt: form.deadline && validDeadline ? new Date(`${form.deadline}T23:59:00`).toISOString() : null,
         compensation: form.pay || null,
         visibility: form.visibility,
       }
 
-      let id = setup?.project.id
+      let id = draftId.current ?? undefined
       if (!id) {
         const created = await mutations.createProject.mutateAsync({ ...projectInput, status: 'draft' })
         id = created.id
         track('project_created', { project_id: id, team_mode: form.teamMode })
-        await mutations.createCasting.mutateAsync({ projectId: id, ...castingInput })
+        draftId.current = id
+        castingId.current = (await mutations.createCasting.mutateAsync({ projectId: id, ...castingInput })).id
         if (pendingBrief) {
           await briefs.save.mutateAsync({
             projectId: id,
@@ -439,10 +431,64 @@ function ProjectStep({
         }
       } else {
         await mutations.updateProject.mutateAsync({ id, input: projectInput })
-        if (setup?.casting) await mutations.updateCasting.mutateAsync({ id: setup.casting.id, input: castingInput })
-        else await mutations.createCasting.mutateAsync({ projectId: id, ...castingInput })
+        if (castingId.current) await mutations.updateCasting.mutateAsync({ id: castingId.current, input: castingInput })
+        else castingId.current = (await mutations.createCasting.mutateAsync({ projectId: id, ...castingInput })).id
       }
+      return id
 
+  }
+
+  const writing = useRef(false)
+  const firstRender = useRef(true)
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    if (!form.title.trim()) return
+    const timer = setTimeout(async () => {
+      if (writing.current) return
+      writing.current = true
+      setAutosaved('saving')
+      try {
+        const created = !draftId.current
+        const id = await write(!form.deadline || new Date(form.deadline) > new Date())
+        // Le Draft a une adresse : un rafraîchissement ou « Continue setup » y revient.
+        if (created) window.history.replaceState(window.history.state, '', `/studio/projects/${id}/setup?step=1`)
+        setAutosaved('saved')
+      } catch {
+        setAutosaved('idle')
+      } finally {
+        writing.current = false
+      }
+    }, 1200)
+    return () => clearTimeout(timer)
+  }, [form]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function save() {
+    setError(null)
+    // A Draft exists once it has a Title. The rest is checked at « Publish ».
+    const next: Partial<Record<FieldKey, string>> = {}
+    if (!form.title.trim()) next.title = 'Give your project a title'
+    if (form.deadline && new Date(form.deadline) <= new Date()) next.deadline = 'Choose a deadline in the future'
+    setErrors(next)
+    const first = (Object.keys(next) as FieldKey[])[0]
+    if (first) {
+      revealField(fieldId(first))
+      return
+    }
+
+    setBusy(true)
+    try {
+      // Un enregistrement automatique en cours finit d'abord : jamais deux Drafts.
+      while (writing.current) await new Promise((resolve) => setTimeout(resolve, 100))
+      writing.current = true
+      let id: string
+      try {
+        id = await write(true)
+      } finally {
+        writing.current = false
+      }
       await saveProjectSettings(id, { teamMode: form.teamMode, setupStep: 2 })
       if (form.teamMode !== 'solo') {
         await addTeammates(
@@ -697,6 +743,11 @@ function ProjectStep({
         {error && <FormError>{error}</FormError>}
 
         <div className="flex justify-end">
+          {autosaved !== 'idle' && (
+            <span className="text-[12.5px] text-muted" aria-live="polite">
+              {autosaved === 'saving' ? 'Saving draft…' : 'Draft saved'}
+            </span>
+          )}
           <Button onClick={save} disabled={busy} icon={busy ? <Spinner /> : <ArrowRight className="h-4 w-4" />}>
             {setup ? 'Save and continue' : 'Create and add roles'}
           </Button>
