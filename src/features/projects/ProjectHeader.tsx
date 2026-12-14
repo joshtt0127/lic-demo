@@ -54,6 +54,17 @@ export function ProjectHeader({
   const mayEdit = canEditProject(access)
   const visibility = casting?.visibility as Visibility | undefined
   const publicLink = `${window.location.origin}/casting/${castingId}`
+  // Rules : la même ligne sur chaque écran du projet (type, dates, lieu).
+  const line = [
+    project?.production_type,
+    casting?.deadline_at ? `Deadline ${formatDate(casting.deadline_at)}` : null,
+    project?.shooting_start
+      ? `Shooting ${formatDate(project.shooting_start)}${project.shooting_end ? ` – ${formatDate(project.shooting_end)}` : ''}`
+      : null,
+    casting?.location ?? project?.shooting_location,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   // « Invite talents » (CHG‑18) ; ?invite=1 l'ouvre (fenêtre « is Live » de la publication).
   // État local : la Casting Room réécrit l'URL (filtres) et effacerait ?invite.
   const [params] = useSearchParams()
@@ -95,7 +106,7 @@ export function ProjectHeader({
               <ProjectStatusBadges status={project.status} visibility={casting?.visibility as Visibility | undefined} />
             )}
           </p>
-          {subtitle && <p className="truncate text-[13px] text-muted">{subtitle}</p>}
+          {(line || subtitle) && <p className="truncate text-[13px] text-muted">{line || subtitle}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {project?.status === 'draft' && mayEdit && (
