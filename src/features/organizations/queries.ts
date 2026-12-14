@@ -74,8 +74,8 @@ export function useTeamMutations(orgId: string | undefined, profileId: string | 
   }
 
   const invite = useMutation({
-    mutationFn: ({ email, role }: { email: string; role: OrgRole }) =>
-      createInvite({ orgId: orgId as string, email, role, invitedBy: profileId as string }),
+    mutationFn: ({ email, role, projectIds }: { email: string; role: OrgRole; projectIds?: string[] }) =>
+      createInvite({ orgId: orgId as string, email, role, invitedBy: profileId as string, projectIds }),
     onSuccess: invalidate,
   })
 

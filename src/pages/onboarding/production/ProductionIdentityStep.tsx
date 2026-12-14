@@ -7,6 +7,7 @@ import { useOnboardingNav } from '@/features/onboarding/steps'
 import { updateProfile, upsertProductionProfile } from '@/data/repositories/profiles'
 import { displayName } from '@/lib/access'
 import { errorMessage } from '@/lib/supabase'
+import { hasSharedAccess } from '@/data/repositories/teamAccess'
 import { CountryField } from '../CountryField'
 
 /** Production step 1 — who you are on the production side. */
@@ -49,7 +50,10 @@ export function ProductionIdentityStep() {
       })
       await upsertProductionProfile(profile.id, { job_title: form.jobTitle.trim() || null })
       await refreshProfile()
-      await nav.next()
+      // Invité (Member d'une organisation ou Guest d'un projet) : pas d'étape
+      // organisation, il arrive directement sur ce qu'on lui a partagé.
+      if (await hasSharedAccess(profile.id)) await nav.goTo(null)
+      else await nav.next()
     } catch (saveError) {
       setFormError(errorMessage(saveError, 'Could not save your details'))
     } finally {

@@ -124,10 +124,14 @@ export async function acceptInvite(
  * ensemble, et l'appartenance est créée dans la même opération. Le client
  * n'a pas à composer une appartenance — il présente un jeton.
  */
-export async function acceptInviteByToken(token: string): Promise<string> {
-  const { data, error } = await supabase.rpc('accept_organization_invite', { p_token: token })
+/**
+ * Un seul lien /invite/:token pour les deux invitations : Member (organisation,
+ * plus les projets choisis) et Guest (un seul projet). Rend où aller ensuite.
+ */
+export async function acceptInviteByToken(token: string): Promise<{ kind: 'member' | 'guest'; project_id?: string | null }> {
+  const { data, error } = await supabase.rpc('accept_invite', { p_token: token })
   if (error) throw error
-  return data as string
+  return data as unknown as { kind: 'member' | 'guest'; project_id?: string | null }
 }
 
 /** Transmet la propriété — une seule opération, côté base. */
@@ -232,6 +236,7 @@ export async function createInvite(input: {
   email: string
   role: OrgRole
   invitedBy: string
+  projectIds?: string[]
 }): Promise<OrganizationInviteRow> {
   const { data, error } = await supabase
     .from('organization_invites')
@@ -241,6 +246,8 @@ export async function createInvite(input: {
         email: input.email.trim().toLowerCase(),
         role: input.role,
         invited_by: input.invitedBy,
+        project_ids: input.projectIds ?? [],
+        expires_at: new Date(Date.now() + 15 * 24 * 3600 * 1000).toISOString(),
       },
       { onConflict: 'org_id,email' },
     )
@@ -268,12 +275,9 @@ export async function updateMemberRole(
   if (error) throw error
 }
 
+/** Retirer un Member (S‑20) : la base applique qui peut retirer qui, et le sort de ses projets. */
 export async function removeMember(orgId: string, profileId: string): Promise<void> {
-  const { error } = await supabase
-    .from('organization_members')
-    .delete()
-    .eq('org_id', orgId)
-    .eq('profile_id', profileId)
+  const { error } = await supabase.rpc('remove_org_member', { p_org: orgId, p_profile: profileId })
   if (error) throw error
 }
 

@@ -60,8 +60,9 @@ test('an emailed invitation link brings someone in, at the invited role', async 
   // ── L'owner invite, depuis son écran Équipe ──
   await signInAs(page, ownerEmail, 'studio')
   await page.goto('/studio/team')
+  await page.getByRole('button', { name: 'Invite member' }).click()
   await page.getByLabel('Email').fill(guestEmail)
-  await page.getByRole('button', { name: 'Invite', exact: true }).click()
+  await page.getByRole('button', { name: 'Send invitation' }).click()
   await expect(page.getByText(guestEmail).first()).toBeVisible({ timeout: 20_000 })
 
   const { data: invite } = await admin

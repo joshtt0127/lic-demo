@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Copy, Mail, Trash2, UserPlus, Users } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Copy, Mail, RefreshCw, Trash2, UserPlus, Users } from 'lucide-react'
 import {
   Avatar,
   Button,
@@ -13,6 +14,10 @@ import {
   Tag,
 } from '@/components/ui'
 import { Skeleton } from '@/components/Skeleton'
+import { EditModal } from '@/components/EditModal'
+import { SegmentedControl } from '@/components/form/SegmentedControl'
+import { useOrgProjects } from '@/features/studio/queries'
+import { listCollaborators, resendInvite } from '@/data/repositories/teamAccess'
 import { EmptyState } from '@/components/EmptyState'
 import { useToast } from '@/components/Toast'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -24,7 +29,7 @@ import {
 } from '@/features/organizations/queries'
 import { ASSIGNABLE_ORG_ROLES, ORG_ROLE_LABEL, can } from '@/lib/access'
 import { useOrganizationMutations } from '@/features/organizations/queries'
-import { relativeTime } from '@/lib/format'
+import { formatDate, relativeTime } from '@/lib/format'
 import { errorMessage } from '@/lib/supabase'
 import type { OrgRole } from '@/types/database'
 
@@ -62,6 +67,12 @@ export function TeamPage() {
   const [role, setRole] = useState<OrgRole>('member')
   const [error, setError] = useState<string | null>(null)
   const [lastLink, setLastLink] = useState<string | null>(null)
+  const [inviting, setInviting] = useState(false)
+  const [projectIds, setProjectIds] = useState<string[]>([])
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'collaborators' ? 'collaborators' : 'members'
+  const projects = useOrgProjects(organization?.id)
+  const queryClient = useQueryClient()
 
   const mayInvite = can(organization?.role, 'org:invite')
 
@@ -86,11 +97,13 @@ export function TeamPage() {
       return
     }
     try {
-      const created = await mutations.invite.mutateAsync({ email, role })
+      const created = await mutations.invite.mutateAsync({ email, role, projectIds })
       const link = `${window.location.origin}${import.meta.env.BASE_URL}invite/${created.token}`
       setLastLink(link)
       setEmail('')
-      toast('Invitation created — share the link')
+      setProjectIds([])
+      setInviting(false)
+      toast(`Invitation sent to ${email.trim()}`)
     } catch (inviteError) {
       setError(errorMessage(inviteError, 'Could not create the invitation'))
     }
@@ -108,8 +121,28 @@ export function TeamPage() {
         </p>
       </header>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          value={tab}
+          onChange={(next) => next && setParams(next === 'members' ? {} : { tab: next }, { replace: true })}
+          options={[
+            { value: 'members', label: 'Members' },
+            { value: 'collaborators', label: 'Collaborators' },
+          ]}
+        />
+        {mayInvite && tab === 'members' && (
+          <Button icon={<UserPlus className="h-4 w-4" />} onClick={() => setInviting(true)}>
+            Invite member
+          </Button>
+        )}
+      </div>
+
       {error && <FormError>{error}</FormError>}
 
+      {tab === 'collaborators' ? (
+        <CollaboratorsTab />
+      ) : (
+      <>
       <Card className="flex flex-col gap-4">
         <span className="tech-label">Members</span>
 
@@ -182,9 +215,18 @@ export function TeamPage() {
                     </button>
                   )}
 
-                  {can(organization.role, 'org:manage') && !isMe && member.role !== 'owner' && (
+                  {can(organization.role, 'org:manage') &&
+                    !isMe &&
+                    member.role !== 'owner' &&
+                    (member.role !== 'admin' || organization.role === 'owner') && (
                     <button
-                      onClick={() => mutations.remove.mutate(member.profile_id)}
+                      onClick={() => {
+                        if (!window.confirm(`Remove ${name} from ${organization.name}? They lose access at once; their decisions stay.`)) return
+                        setError(null)
+                        mutations.remove.mutate(member.profile_id, {
+                          onError: (removeError) => setError(errorMessage(removeError, 'Could not remove this member')),
+                        })
+                      }}
                       aria-label={`Remove ${name}`}
                       className="flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-signal-no/10 hover:text-signal-no"
                     >
@@ -229,14 +271,9 @@ export function TeamPage() {
         </div>
       </Card>
 
-      {mayInvite && (
-        <Card className="flex flex-col gap-4">
-          <div>
-            <span className="tech-label">Invite someone</span>
-            <p className="mt-1 text-[13px] text-muted">{ROLE_HINT[role]}</p>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]">
+      {inviting && (
+        <EditModal open title="Invite member" onClose={() => setInviting(false)}>
+          <div className="flex flex-col gap-4">
             <FormField label="Email" htmlFor="invite-email" plainLabel>
               <Input
                 id="invite-email"
@@ -248,7 +285,7 @@ export function TeamPage() {
                 onChange={(event) => setEmail(event.target.value)}
               />
             </FormField>
-            <FormField label="Role" htmlFor="invite-role" plainLabel>
+            <FormField label="Level" htmlFor="invite-role" plainLabel>
               <SelectInput
                 id="invite-role"
                 fieldSize="lg"
@@ -262,50 +299,71 @@ export function TeamPage() {
                 ))}
               </SelectInput>
             </FormField>
-            <div className="flex items-end">
+            <p className="-mt-2 text-[13px] text-muted">{ROLE_HINT[role]}</p>
+            {(projects.data ?? []).length > 0 && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-[15px] font-semibold text-ink">
+                  Add them to projects <span className="text-[13px] font-normal text-muted">Optional</span>
+                </legend>
+                <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+                  {(projects.data ?? [])
+                    .filter((project) => project.status !== 'archived')
+                    .map((project) => (
+                      <label key={project.id} className="flex items-center gap-2.5 text-[14px] text-ink">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-ink"
+                          checked={projectIds.includes(project.id)}
+                          onChange={(event) =>
+                            setProjectIds((current) =>
+                              event.target.checked ? [...current, project.id] : current.filter((id) => id !== project.id),
+                            )
+                          }
+                        />
+                        {project.title}
+                      </label>
+                    ))}
+                </div>
+              </fieldset>
+            )}
+            {error && <FormError>{error}</FormError>}
+            <p className="text-[12.5px] text-muted">They get an email with a link valid for 15 days.</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setInviting(false)}>
+                Cancel
+              </Button>
               <Button
-                size="lg"
                 onClick={invite}
                 disabled={mutations.invite.isPending}
-                icon={
-                  mutations.invite.isPending ? <Spinner /> : <UserPlus className="h-[18px] w-[18px]" />
-                }
+                icon={mutations.invite.isPending ? <Spinner /> : <UserPlus className="h-4 w-4" />}
               >
-                Invite
+                Send invitation
               </Button>
             </div>
           </div>
+        </EditModal>
+      )}
 
-          {lastLink && (
-            <div className="flex flex-wrap items-center gap-3 rounded-field bg-paper p-3">
-              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">
-                {lastLink}
-              </span>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Copy className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  void navigator.clipboard.writeText(lastLink)
-                  toast('Invitation link copied')
-                }}
-              >
-                Copy link
-              </Button>
-            </div>
-          )}
-
-          <p className="text-[12px] text-muted">
-            The invitation is a real row with a token; sending the email needs a server, so share
-            the link yourself for now. When they sign up with that address, the invitation appears
-            in their onboarding.
-          </p>
-        </Card>
+      {lastLink && (
+        <div className="flex flex-wrap items-center gap-3 rounded-field bg-card p-3 shadow-card">
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted">{lastLink}</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Copy className="h-3.5 w-3.5" />}
+            onClick={() => {
+              void navigator.clipboard.writeText(lastLink)
+              toast('Invitation link copied')
+            }}
+          >
+            Copy link
+          </Button>
+        </div>
       )}
 
       {(invites.data?.length ?? 0) > 0 && (
         <Card className="flex flex-col gap-3">
-          <span className="tech-label">Pending invitations</span>
+          <span className="tech-label">Pending</span>
           <ul className="flex flex-col divide-y divide-line">
             {(invites.data ?? []).map((invite) => (
               <li key={invite.id} className="flex flex-wrap items-center gap-3 py-3">
@@ -314,9 +372,29 @@ export function TeamPage() {
                     {invite.email}
                   </span>
                   <span className="block text-[12px] text-muted">
-                    {ORG_ROLE_LABEL[invite.role]} · sent {relativeTime(invite.created_at)}
+                    {ORG_ROLE_LABEL[invite.role]} · sent {relativeTime(invite.resent_at ?? invite.created_at)} ·{' '}
+                    {new Date(invite.expires_at) <= new Date() ? 'Expired' : `Pending until ${formatDate(invite.expires_at)}`}
                   </span>
                 </span>
+                {can(organization.role, 'org:invite') && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<RefreshCw className="h-3.5 w-3.5" />}
+                    onClick={async () => {
+                      setError(null)
+                      try {
+                        await resendInvite(invite.id)
+                        await queryClient.invalidateQueries({ queryKey: ['org-invites', organization.id] })
+                        toast(`Invitation sent again to ${invite.email}`)
+                      } catch (resendError) {
+                        setError(errorMessage(resendError, 'Could not resend'))
+                      }
+                    }}
+                  >
+                    Resend
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -344,6 +422,50 @@ export function TeamPage() {
           </ul>
         </Card>
       )}
+      </>
+      )}
     </div>
+  )
+}
+
+/** Collaborators : les gens avec qui j'ai travaillé, toutes organisations confondues. */
+function CollaboratorsTab() {
+  const collaborators = useQuery({ queryKey: ['collaborators'], queryFn: listCollaborators })
+  if (collaborators.isLoading) return <Skeleton className="h-40" />
+  if (collaborators.error) return <FormError>{errorMessage(collaborators.error, 'Could not load your collaborators')}</FormError>
+  const people = collaborators.data ?? []
+  if (people.length === 0) {
+    return (
+      <EmptyState
+        icon={<Users className="h-5 w-5" />}
+        title="No collaborators yet"
+        description="Everyone you share a project with appears here, whatever their organization."
+      />
+    )
+  }
+  return (
+    <Card className="flex flex-col gap-2">
+      <span className="tech-label">{people.length} collaborator{people.length === 1 ? '' : 's'}</span>
+      <ul className="flex flex-col divide-y divide-line">
+        {people.map((person) => (
+          <li key={person.profile_id} className="flex flex-wrap items-center gap-3 py-3">
+            <Avatar src={person.avatar_url ?? undefined} name={person.name} size="sm" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-bold text-ink">{person.name}</span>
+              <span className="block truncate text-[13px] text-muted">
+                {[person.job_title, person.orgs.join(', ')].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+            <span className="text-right text-[12.5px] text-muted">
+              {person.projects > 0 ? `${person.projects} shared project${person.projects === 1 ? '' : 's'}` : 'Same organization'}
+              {person.last_project && <span className="block">Last: {person.last_project}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[12.5px] text-muted">
+        Add any of them to a project from its Team tab, with « Invite to team ». They get access at once.
+      </p>
+    </Card>
   )
 }

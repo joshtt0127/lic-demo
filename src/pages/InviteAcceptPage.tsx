@@ -5,6 +5,7 @@ import { Button, Card, FormError, Logo, Spinner } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useOrganizationMutations } from '@/features/organizations/queries'
 import { errorMessage } from '@/lib/supabase'
+import { castingOfProject } from '@/data/repositories/teamAccess'
 import { useT } from '@/lib/i18n'
 
 /**
@@ -28,6 +29,7 @@ export function InviteAcceptPage() {
 
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
+  const [next, setNext] = useState('/studio')
   // Deux montages en StrictMode ne doivent pas consommer le jeton deux fois.
   const attempted = useRef(false)
 
@@ -36,15 +38,20 @@ export function InviteAcceptPage() {
     attempted.current = true
     joinByToken
       .mutateAsync(token)
-      .then(() => setDone(true))
+      .then(async (joined) => {
+        // Un Guest arrive sur son projet ; un Member sur le premier projet partagé, sinon l'accueil.
+        const castingId = joined.project_id ? await castingOfProject(joined.project_id) : null
+        if (castingId) setNext(`/studio/casting/${castingId}/review`)
+        setDone(true)
+      })
       .catch((joinError) => setError(errorMessage(joinError, t('invite.failed'))))
   }, [token, joinByToken, t])
 
   useEffect(() => {
     if (!done) return
-    const timer = setTimeout(() => navigate('/studio', { replace: true }), 1200)
+    const timer = setTimeout(() => navigate(next, { replace: true }), 1200)
     return () => clearTimeout(timer)
-  }, [done, navigate])
+  }, [done, navigate, next])
 
   if (!token) return <Navigate to="/" replace />
 
@@ -71,6 +78,11 @@ export function InviteAcceptPage() {
               {t('invite.cannotJoin')}
             </h1>
             <div className="mt-3"><FormError>{error}</FormError></div>
+            {/expired/i.test(error) && (
+              <p className="mt-3 text-sm text-muted">
+                Request a new invitation: ask the person who invited you to press « Resend ».
+              </p>
+            )}
             <Button className="mt-5" variant="ghost" onClick={() => navigate('/continue')}>
               {t('invite.continue')}
             </Button>
