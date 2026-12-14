@@ -81,14 +81,16 @@ export const ROLE_TYPE_LABEL: Record<RoleTypeDb, string> = {
 
 export const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
-  viewed: 'Viewed',
-  under_review: 'Under review',
+  // Six statuses, everywhere (Production Spec). `viewed` and `offer` are
+  // retired values of the enum: no transition leads to them any more.
+  submitted: 'New',
+  viewed: 'In review',
+  under_review: 'In review',
   shortlisted: 'Shortlisted',
   callback: 'Callback',
-  offer: 'Offer',
+  offer: 'Callback',
   cast: 'Cast',
-  not_selected: 'Not selected',
+  not_selected: 'Passed',
   withdrawn: 'Withdrawn',
 }
 
@@ -97,11 +99,11 @@ export type StatusTone = 'neutral' | 'good' | 'maybe' | 'no' | 'link' | 'cream' 
 export const APPLICATION_STATUS_TONE: Record<ApplicationStatus, StatusTone> = {
   draft: 'neutral',
   submitted: 'link',
-  viewed: 'neutral',
+  viewed: 'maybe',
   under_review: 'maybe',
   shortlisted: 'good',
   callback: 'good',
-  offer: 'cream',
+  offer: 'good',
   cast: 'gold',
   not_selected: 'no',
   withdrawn: 'neutral',
@@ -110,13 +112,30 @@ export const APPLICATION_STATUS_TONE: Record<ApplicationStatus, StatusTone> = {
 /** The talent-facing progress ladder of an application. */
 export const APPLICATION_STEPS: ApplicationStatus[] = [
   'submitted',
-  'viewed',
   'under_review',
   'shortlisted',
   'callback',
-  'offer',
   'cast',
 ]
+
+/** The six candidate statuses, in pipeline order (Board columns, filters, counters). */
+export const CANDIDATE_STATUSES = [
+  'submitted',
+  'under_review',
+  'shortlisted',
+  'callback',
+  'cast',
+  'not_selected',
+] as const satisfies readonly ApplicationStatus[]
+
+export type CandidateStatus = (typeof CANDIDATE_STATUSES)[number]
+
+/** A retired enum value read as one of the six. */
+export function candidateStatus(status: ApplicationStatus): CandidateStatus | null {
+  if (status === 'viewed') return 'under_review'
+  if (status === 'offer') return 'callback'
+  return (CANDIDATE_STATUSES as readonly string[]).includes(status) ? (status as CandidateStatus) : null
+}
 
 /**
  * Ce que le comédien lit, qui n'est pas ce que la base stocke.
@@ -128,8 +147,9 @@ export const APPLICATION_STEPS: ApplicationStatus[] = [
  *   · un casting fermé sur une candidature restée en route ne laisse pas le
  *     comédien devant un statut figé : il lit que le casting est terminé.
  *
- * `offer` n'a pas de parcours au MVP ; il se lit « en cours » en attendant
- * qu'on décide ce que la plateforme en fait.
+ * Un Pass ne se dit pas sur le moment : tant que le casting est ouvert, le
+ * comédien écarté lit « en cours ». Il apprend la fin quand le casting se
+ * termine (Production Spec, « Passed talent »).
  */
 export type TalentFacingStatus =
   | 'submitted'
@@ -161,6 +181,9 @@ export function talentFacingStatus(
   status: ApplicationStatus,
   castingStatus?: CastingStatus | null,
 ): TalentFacingStatus {
+  if (status === 'not_selected' && (!castingStatus || castingStatus === 'published')) {
+    return 'inProgress'
+  }
   if (
     castingStatus &&
     castingStatus !== 'published' &&

@@ -42,7 +42,7 @@ import { cn } from '@/lib/cn'
 import type { ApplicationStatus, AttentionBand, ReviewLabelRow, ReviewLabelTone } from '@/types/database'
 
 const PAGE = 48
-const MOVE_TO: ApplicationStatus[] = ['under_review', 'shortlisted', 'offer', 'cast', 'not_selected']
+const MOVE_TO: ApplicationStatus[] = ['under_review', 'shortlisted', 'cast', 'not_selected']
 const BANDS = Object.fromEntries(
   (['priority', 'discovery', 'all'] as AttentionBand[]).map((band) => [band, { title: BAND_LABEL[band], description: BAND_DESCRIPTION[band] }]),
 ) as Record<AttentionBand, { title: string; description: string }>

@@ -35,14 +35,7 @@ import type { ApplicationStatus, CandidateViewRow, ReviewVote, RoleRow } from '@
  * statut qu'on choisit dans une liste. Il se propose avec sa date, son lieu ou
  * son lien — et c'est l'envoi qui fait avancer la candidature.
  */
-const DECISIONS: ApplicationStatus[] = [
-  'viewed',
-  'under_review',
-  'shortlisted',
-  'offer',
-  'cast',
-  'not_selected',
-]
+const DECISIONS: ApplicationStatus[] = ['under_review', 'shortlisted', 'cast', 'not_selected']
 
 const VOTES: { value: ReviewVote; label: string; icon: typeof ThumbsUp; tone: string }[] = [
   { value: 'no', label: 'No go', icon: ThumbsDown, tone: 'text-signal-no' },

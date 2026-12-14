@@ -104,9 +104,12 @@ export const CAPABILITIES: Record<OrgRole, Capability[]> = {
   admin: ADMIN,
   // Converti en `admin` par la migration ; conservé pour les lignes historiques.
   casting_director: ADMIN,
-  // Reviewer = proposer sur le mur (même règle que `can_review_org` en base).
-  member: ['candidate:review', 'candidate:note', 'message:send', 'wall:select', 'wall:export'],
-  viewer: [],
+  // Three org levels only (Production Spec). A Member creates projects and
+  // becomes their Project Admin + Decider; what they may do on someone else's
+  // project is their project role (see « Project capabilities » below).
+  member: ['project:create', 'casting:create', 'candidate:review', 'candidate:note', 'message:send', 'wall:select', 'wall:export'],
+  // Retired org level, read as Member.
+  viewer: ['project:create', 'casting:create', 'candidate:review', 'candidate:note', 'message:send', 'wall:select', 'wall:export'],
 }
 
 /**
@@ -116,7 +119,7 @@ export const CAPABILITIES: Record<OrgRole, Capability[]> = {
  * se choisit pas dans une liste déroulante. `casting_director` non plus : il
  * n'existe plus que pour les lignes qui le portaient encore.
  */
-export const ASSIGNABLE_ORG_ROLES: OrgRole[] = ['admin', 'member', 'viewer']
+export const ASSIGNABLE_ORG_ROLES: OrgRole[] = ['admin', 'member']
 
 export function can(role: OrgRole | null | undefined, capability: Capability): boolean {
   if (!role) return false
@@ -127,9 +130,103 @@ export function can(role: OrgRole | null | undefined, capability: Capability): b
 export const ORG_ROLE_LABEL: Record<OrgRole, string> = {
   owner: 'Owner',
   admin: 'Admin',
-  casting_director: 'Casting director',
+  casting_director: 'Member',
   member: 'Member',
+  viewer: 'Member',
+}
+
+// ── Project capabilities ─────────────────────────────────────────────────────
+//
+// Mirrors `can_see_project`, `can_edit_project`, `can_rate_project`,
+// `can_decide` in the database (migration 20261214100000). The database is the
+// source of truth; this is the UI's copy so it hides what would be refused.
+
+export type ProjectRole = 'decider' | 'reviewer' | 'viewer'
+export type TeamMode = 'solo' | 'team' | 'large_team'
+export type Decision = 'shortlisted' | 'passed' | 'callback' | 'cast'
+export type PermissionsMatrix = Record<'decider' | 'reviewer', Record<Decision, boolean>>
+
+export const DECISIONS: Decision[] = ['shortlisted', 'passed', 'callback', 'cast']
+
+export const PROJECT_ROLE_LABEL: Record<ProjectRole, string> = {
+  decider: 'Decider',
+  reviewer: 'Reviewer',
   viewer: 'Viewer',
+}
+
+export const TEAM_MODE_LABEL: Record<TeamMode, string> = {
+  solo: 'Solo',
+  team: 'Team',
+  large_team: 'Large team',
+}
+
+/** The default permissions matrix of a team mode (Production Spec). */
+export function defaultPermissions(mode: TeamMode): PermissionsMatrix {
+  const decider = { shortlisted: true, passed: true, callback: true, cast: true }
+  return mode === 'large_team'
+    ? { decider, reviewer: { shortlisted: true, passed: true, callback: false, cast: false } }
+    : { decider, reviewer: { shortlisted: true, passed: false, callback: false, cast: false } }
+}
+
+/** A project's stored matrix over the default of its mode (an empty object = the default). */
+export function effectivePermissions(mode: TeamMode, stored: unknown): PermissionsMatrix {
+  const base = defaultPermissions(mode)
+  const over = (stored && typeof stored === 'object' ? stored : {}) as Partial<
+    Record<'decider' | 'reviewer', Partial<Record<Decision, boolean>>>
+  >
+  return {
+    decider: { ...base.decider, ...over.decider },
+    reviewer: { ...base.reviewer, ...over.reviewer },
+  }
+}
+
+/** What the signed-in person is on one project. */
+export type ProjectAccess = {
+  /** Decider, Reviewer or Viewer on this project; null when only an org Owner / Admin. */
+  role: ProjectRole | null
+  /** Manages the project team (named, or Owner / Admin of the org). */
+  isAdmin: boolean
+  mode: TeamMode
+  permissions: PermissionsMatrix
+}
+
+export function canSeeProject(access: ProjectAccess | null | undefined): boolean {
+  return Boolean(access && (access.role || access.isAdmin))
+}
+
+/** Publish, edit, add roles, end or reopen submissions. */
+export function canEditProject(access: ProjectAccess | null | undefined): boolean {
+  return Boolean(access && (access.isAdmin || access.role === 'decider'))
+}
+
+/** Rate No · Maybe · Yes, label, assign. */
+export function canRate(access: ProjectAccess | null | undefined): boolean {
+  return access?.role === 'decider' || access?.role === 'reviewer'
+}
+
+/** May make this decision (the button is hidden otherwise). */
+export function canDecide(access: ProjectAccess | null | undefined, decision: Decision): boolean {
+  if (!access?.role || access.role === 'viewer') return false
+  return access.permissions[access.role][decision]
+}
+
+/** Shortlist, Pass, Callback, Cast offered to this person at all (the « Make the call » block). */
+export function canDecideAny(access: ProjectAccess | null | undefined): boolean {
+  return DECISIONS.some((decision) => canDecide(access, decision))
+}
+
+/** Solo hides ratings, « By », « Assigned to », team initials and « Right for the role? ». */
+export function isSolo(access: ProjectAccess | null | undefined): boolean {
+  return access?.mode === 'solo'
+}
+
+/** The decision a status stands for (the matrix is written in decisions). */
+export function decisionOf(status: string): Decision | null {
+  if (status === 'shortlisted') return 'shortlisted'
+  if (status === 'not_selected') return 'passed'
+  if (status === 'callback') return 'callback'
+  if (status === 'cast') return 'cast'
+  return null
 }
 
 /** Full name of a profile, with a sensible fallback. */

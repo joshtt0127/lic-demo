@@ -45,13 +45,14 @@ describe('relativeTime', () => {
 describe('statusStepIndex', () => {
   it('places each status on the talent-facing ladder', () => {
     expect(statusStepIndex('submitted')).toBe(0)
-    expect(statusStepIndex('shortlisted')).toBe(3)
-    expect(statusStepIndex('cast')).toBe(6)
+    expect(statusStepIndex('under_review')).toBe(1)
+    expect(statusStepIndex('shortlisted')).toBe(2)
+    expect(statusStepIndex('cast')).toBe(4)
   })
 
   it('puts terminal states outside the ladder', () => {
-    expect(statusStepIndex('not_selected')).toBe(7)
-    expect(statusStepIndex('withdrawn')).toBe(7)
+    expect(statusStepIndex('not_selected')).toBe(5)
+    expect(statusStepIndex('withdrawn')).toBe(5)
   })
 })
 
@@ -70,6 +71,11 @@ describe('what a talent reads of their application', () => {
   it('tells someone the casting ended instead of leaving them mid-ladder', () => {
     expect(talentFacingStatus('under_review', 'closed')).toBe('castingCancelled')
     expect(talentFacingStatus('submitted', 'archived')).toBe('castingCancelled')
+  })
+
+  it('does not tell a pass while the casting is still open', () => {
+    expect(talentFacingStatus('not_selected')).toBe('inProgress')
+    expect(talentFacingStatus('not_selected', 'published')).toBe('inProgress')
   })
 
   it('leaves a settled application alone, whatever the casting did', () => {

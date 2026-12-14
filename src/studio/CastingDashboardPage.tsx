@@ -1478,11 +1478,9 @@ function CandidateRow({
           {(
             [
               'submitted',
-              'viewed',
               'under_review',
               'shortlisted',
               'callback',
-              'offer',
               'cast',
               'not_selected',
             ] as ApplicationStatus[]

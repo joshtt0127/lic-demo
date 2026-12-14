@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { ASSIGNABLE_ORG_ROLES, can, canAccessSurface, displayName, homeRouteFor, isOnboarded } from './access'
+import {
+  ASSIGNABLE_ORG_ROLES,
+  can,
+  canAccessSurface,
+  canDecide,
+  canDecideAny,
+  canEditProject,
+  canRate,
+  canSeeProject,
+  decisionOf,
+  defaultPermissions,
+  displayName,
+  effectivePermissions,
+  homeRouteFor,
+  isOnboarded,
+  type ProjectAccess,
+} from './access'
 import type { ProfileRow } from '@/types/database'
 
 const base: ProfileRow = {
@@ -75,18 +91,13 @@ describe('organization capabilities', () => {
   })
 
   it('no longer offers casting director when assigning a role', () => {
-    expect(ASSIGNABLE_ORG_ROLES).toEqual(['admin', 'member', 'viewer'])
+    expect(ASSIGNABLE_ORG_ROLES).toEqual(['admin', 'member'])
   })
 
-  it('stops a plain member from publishing or deciding', () => {
+  it('lets a member create projects, but decide only through a project role', () => {
+    expect(can('member', 'project:create')).toBe(true)
     expect(can('member', 'casting:publish')).toBe(false)
     expect(can('member', 'candidate:decide')).toBe(false)
-    expect(can('member', 'candidate:review')).toBe(true)
-  })
-
-  it('gives a viewer nothing', () => {
-    expect(can('viewer', 'candidate:review')).toBe(false)
-    expect(can('viewer', 'message:send')).toBe(false)
   })
 
   it('refuses a non-member', () => {
@@ -98,5 +109,59 @@ describe('displayName', () => {
   it('joins the names and falls back when empty', () => {
     expect(displayName(base)).toBe('Maya Reyes')
     expect(displayName({ ...base, first_name: null, last_name: null })).toBe('Your profile')
+  })
+})
+
+const access = (over: Partial<ProjectAccess> = {}): ProjectAccess => ({
+  role: 'reviewer',
+  isAdmin: false,
+  mode: 'team',
+  permissions: defaultPermissions('team'),
+  ...over,
+})
+
+describe('project access (Production Spec, « Team castings »)', () => {
+  it('lets a Decider make every decision by default', () => {
+    const decider = access({ role: 'decider' })
+    expect(['shortlisted', 'passed', 'callback', 'cast'].every((d) => canDecide(decider, d as never))).toBe(true)
+  })
+
+  it('lets a Team Reviewer shortlist only', () => {
+    const reviewer = access()
+    expect(canDecide(reviewer, 'shortlisted')).toBe(true)
+    expect(canDecide(reviewer, 'passed')).toBe(false)
+    expect(canDecide(reviewer, 'callback')).toBe(false)
+    expect(canDecide(reviewer, 'cast')).toBe(false)
+  })
+
+  it('lets a Large team Reviewer pass at first screening', () => {
+    const reviewer = access({ mode: 'large_team', permissions: defaultPermissions('large_team') })
+    expect(canDecide(reviewer, 'passed')).toBe(true)
+    expect(canDecide(reviewer, 'cast')).toBe(false)
+  })
+
+  it('never lets a Viewer rate or decide, but lets them watch', () => {
+    const viewer = access({ role: 'viewer' })
+    expect(canSeeProject(viewer)).toBe(true)
+    expect(canRate(viewer)).toBe(false)
+    expect(canDecideAny(viewer)).toBe(false)
+  })
+
+  it('keeps managing the team apart from deciding', () => {
+    const producer = access({ role: null, isAdmin: true })
+    expect(canEditProject(producer)).toBe(true)
+    expect(canDecideAny(producer)).toBe(false)
+  })
+
+  it('applies a cell changed by a Decider over the default', () => {
+    const matrix = effectivePermissions('team', { reviewer: { callback: true } })
+    expect(matrix.reviewer.callback).toBe(true)
+    expect(matrix.reviewer.shortlisted).toBe(true)
+    expect(matrix.decider.cast).toBe(true)
+  })
+
+  it('reads a status as the decision it stands for', () => {
+    expect(decisionOf('not_selected')).toBe('passed')
+    expect(decisionOf('under_review')).toBeNull()
   })
 })

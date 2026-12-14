@@ -40,7 +40,7 @@ import { CandidateReviewModal } from './CandidateReviewModal'
  * from it). This is the view a director asks for: "where are we?".
  */
 
-type ColumnKey = 'new' | 'reviewing' | 'shortlist' | 'callback' | 'offer' | 'cast' | 'out'
+type ColumnKey = 'new' | 'reviewing' | 'shortlist' | 'callback' | 'cast' | 'out'
 
 const COLUMNS: {
   key: ColumnKey
@@ -53,14 +53,14 @@ const COLUMNS: {
   { key: 'new', label: 'New', statuses: ['submitted'], target: 'submitted', tone: 'bg-paper' },
   {
     key: 'reviewing',
-    label: 'Reviewing',
+    label: 'In review',
     statuses: ['viewed', 'under_review'],
     target: 'under_review',
     tone: 'bg-signal-maybe/5',
   },
   {
     key: 'shortlist',
-    label: 'Shortlist',
+    label: 'Shortlisted',
     statuses: ['shortlisted'],
     target: 'shortlisted',
     tone: 'bg-signal-good-bg/60',
@@ -72,11 +72,10 @@ const COLUMNS: {
     target: 'callback',
     tone: 'bg-link/5',
   },
-  { key: 'offer', label: 'Offer', statuses: ['offer'], target: 'offer', tone: 'bg-cream/40' },
   { key: 'cast', label: 'Cast', statuses: ['cast'], target: 'cast', tone: 'bg-gold/10' },
   {
     key: 'out',
-    label: 'Not selected',
+    label: 'Passed',
     statuses: ['not_selected', 'withdrawn'],
     target: 'not_selected',
     tone: 'bg-line/30',
@@ -84,12 +83,9 @@ const COLUMNS: {
 ]
 
 const MOVE_TO: ApplicationStatus[] = [
-  'submitted',
-  'viewed',
   'under_review',
   'shortlisted',
   'callback',
-  'offer',
   'cast',
   'not_selected',
 ]

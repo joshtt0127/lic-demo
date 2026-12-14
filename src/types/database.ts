@@ -288,15 +288,26 @@ export type ProjectRow = {
   status: ProjectStatus
   /** The Wall™ : ordre des cartes choisi par l'équipe, null = ordre d'importance. */
   wall_order: string[] | null
+  team_mode: TeamModeDb
+  /** Permissions matrix over the default of the team mode (empty = default). */
+  permissions: Record<string, unknown>
+  duplicated_from: string | null
   created_by: string | null
   created_at: string
   updated_at: string
 }
 
+export type ProjectRoleDb = 'decider' | 'reviewer' | 'viewer'
+export type TeamModeDb = 'solo' | 'team' | 'large_team'
+
 export type ProjectMemberRow = {
   project_id: string
   profile_id: string
+  /** Legacy: the org role copied at the time. Use project_role / is_project_admin. */
   role: OrgRole
+  project_role: ProjectRoleDb
+  is_project_admin: boolean
+  added_by: string | null
   created_at: string
 }
 
@@ -841,6 +852,8 @@ export type EventRow = {
   entity_type: string
   entity_id: string
   org_id: string | null
+  project_id: string | null
+  role_id: string | null
   subject_id: string | null
   before: Record<string, unknown> | null
   after: Record<string, unknown> | null

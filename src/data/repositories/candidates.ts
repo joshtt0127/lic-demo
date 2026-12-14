@@ -39,11 +39,11 @@ export async function listCandidatesForProject(projectId: string): Promise<Candi
   return data ?? []
 }
 
-/** Marks an application as seen the first time a reviewer opens it. */
+/** First open by anyone on the team: New → In review (the talent hears it was viewed, once). */
 export async function markApplicationViewed(applicationId: string): Promise<void> {
   const { error } = await supabase
     .from('applications')
-    .update({ status: 'viewed', viewed_at: new Date().toISOString() })
+    .update({ status: 'under_review', viewed_at: new Date().toISOString() })
     .eq('id', applicationId)
     .eq('status', 'submitted')
   if (error) throw error
@@ -57,7 +57,7 @@ export async function setApplicationStatus(
     .from('applications')
     .update({
       status,
-      decided_at: ['shortlisted', 'callback', 'offer', 'cast', 'not_selected'].includes(status)
+      decided_at: ['shortlisted', 'callback', 'cast', 'not_selected'].includes(status)
         ? new Date().toISOString()
         : null,
     })
