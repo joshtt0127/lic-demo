@@ -146,6 +146,13 @@ export type Database = {
             referencedColumns: ["application_id"]
           },
           {
+            foreignKeyName: "application_assignments_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: true
+            referencedRelation: "v_wall_roles"
+            referencedColumns: ["application_id"]
+          },
+          {
             foreignKeyName: "application_assignments_assigned_by_fkey"
             columns: ["assigned_by"]
             isOneToOne: false
@@ -232,6 +239,13 @@ export type Database = {
             referencedColumns: ["application_id"]
           },
           {
+            foreignKeyName: "application_labels_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
+            referencedColumns: ["application_id"]
+          },
+          {
             foreignKeyName: "application_labels_label_id_fkey"
             columns: ["label_id"]
             isOneToOne: false
@@ -274,6 +288,13 @@ export type Database = {
             columns: ["application_id"]
             isOneToOne: false
             referencedRelation: "v_casting_signals"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "application_media_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
             referencedColumns: ["application_id"]
           },
           {
@@ -735,6 +756,13 @@ export type Database = {
             referencedColumns: ["application_id"]
           },
           {
+            foreignKeyName: "callbacks_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
+            referencedColumns: ["application_id"]
+          },
+          {
             foreignKeyName: "callbacks_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
@@ -796,6 +824,13 @@ export type Database = {
             columns: ["application_id"]
             isOneToOne: false
             referencedRelation: "v_casting_signals"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "candidate_notes_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
             referencedColumns: ["application_id"]
           },
           {
@@ -863,6 +898,13 @@ export type Database = {
             columns: ["application_id"]
             isOneToOne: false
             referencedRelation: "v_casting_signals"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "candidate_reviews_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
             referencedColumns: ["application_id"]
           },
           {
@@ -2852,6 +2894,13 @@ export type Database = {
             referencedColumns: ["application_id"]
           },
           {
+            foreignKeyName: "self_tapes_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
+            referencedColumns: ["application_id"]
+          },
+          {
             foreignKeyName: "self_tapes_media_asset_id_fkey"
             columns: ["media_asset_id"]
             isOneToOne: false
@@ -3137,6 +3186,13 @@ export type Database = {
             foreignKeyName: "tape_ai_reviews_self_tape_id_fkey"
             columns: ["self_tape_id"]
             isOneToOne: false
+            referencedRelation: "v_wall_placements"
+            referencedColumns: ["self_tape_id"]
+          },
+          {
+            foreignKeyName: "tape_ai_reviews_self_tape_id_fkey"
+            columns: ["self_tape_id"]
+            isOneToOne: false
             referencedRelation: "v_wall_roles"
             referencedColumns: ["self_tape_id"]
           },
@@ -3190,6 +3246,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "self_tapes"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tape_checks_self_tape_id_fkey"
+            columns: ["self_tape_id"]
+            isOneToOne: true
+            referencedRelation: "v_wall_placements"
+            referencedColumns: ["self_tape_id"]
           },
           {
             foreignKeyName: "tape_checks_self_tape_id_fkey"
@@ -3265,6 +3328,13 @@ export type Database = {
             foreignKeyName: "tape_stills_self_tape_id_fkey"
             columns: ["self_tape_id"]
             isOneToOne: true
+            referencedRelation: "v_wall_placements"
+            referencedColumns: ["self_tape_id"]
+          },
+          {
+            foreignKeyName: "tape_stills_self_tape_id_fkey"
+            columns: ["self_tape_id"]
+            isOneToOne: true
             referencedRelation: "v_wall_roles"
             referencedColumns: ["self_tape_id"]
           },
@@ -3322,6 +3392,173 @@ export type Database = {
           },
         ]
       }
+      wall_scenario_slots: {
+        Row: {
+          application_id: string
+          placed_at: string
+          placed_by: string | null
+          role_id: string
+          scenario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          application_id: string
+          placed_at?: string
+          placed_by?: string | null
+          role_id: string
+          scenario_id: string
+        }
+        Update: {
+          application_id?: string
+          placed_at?: string
+          placed_by?: string | null
+          role_id?: string
+          scenario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wall_scenario_slots_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_candidates"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_casting_signals"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_placed_by_fkey"
+            columns: ["placed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_placed_by_fkey"
+            columns: ["placed_by"]
+            isOneToOne: false
+            referencedRelation: "v_profile_network"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "v_casting_signals"
+            referencedColumns: ["role_id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "v_role_stats"
+            referencedColumns: ["role_id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
+            referencedColumns: ["role_id"]
+          },
+          {
+            foreignKeyName: "wall_scenario_slots_scenario_id_fkey"
+            columns: ["scenario_id"]
+            isOneToOne: false
+            referencedRelation: "wall_scenarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wall_scenarios: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          project_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          project_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          project_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wall_scenarios_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wall_scenarios_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "v_profile_network"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "wall_scenarios_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wall_scenarios_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "v_casting_signals"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "wall_scenarios_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "v_project_stats"
+            referencedColumns: ["project_id"]
+          },
+        ]
+      }
       wall_selection_history: {
         Row: {
           changed_at: string
@@ -3329,10 +3566,12 @@ export type Database = {
           id: number
           new_application_id: string | null
           new_name: string | null
+          owner_id: string | null
           previous_application_id: string | null
           previous_name: string | null
           project_id: string
           role_id: string
+          scenario_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -3341,10 +3580,12 @@ export type Database = {
           id?: never
           new_application_id?: string | null
           new_name?: string | null
+          owner_id?: string | null
           previous_application_id?: string | null
           previous_name?: string | null
           project_id: string
           role_id: string
+          scenario_id?: string | null
         }
         Update: {
           changed_at?: string
@@ -3352,10 +3593,12 @@ export type Database = {
           id?: never
           new_application_id?: string | null
           new_name?: string | null
+          owner_id?: string | null
           previous_application_id?: string | null
           previous_name?: string | null
           project_id?: string
           role_id?: string
+          scenario_id?: string | null
         }
         Relationships: [
           {
@@ -3394,6 +3637,27 @@ export type Database = {
             referencedColumns: ["application_id"]
           },
           {
+            foreignKeyName: "wall_selection_history_new_application_id_fkey"
+            columns: ["new_application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "wall_selection_history_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wall_selection_history_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "v_profile_network"
+            referencedColumns: ["profile_id"]
+          },
+          {
             foreignKeyName: "wall_selection_history_previous_application_id_fkey"
             columns: ["previous_application_id"]
             isOneToOne: false
@@ -3412,6 +3676,13 @@ export type Database = {
             columns: ["previous_application_id"]
             isOneToOne: false
             referencedRelation: "v_casting_signals"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "wall_selection_history_previous_application_id_fkey"
+            columns: ["previous_application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
             referencedColumns: ["application_id"]
           },
           {
@@ -3463,11 +3734,19 @@ export type Database = {
             referencedRelation: "v_wall_roles"
             referencedColumns: ["role_id"]
           },
+          {
+            foreignKeyName: "wall_selection_history_scenario_id_fkey"
+            columns: ["scenario_id"]
+            isOneToOne: false
+            referencedRelation: "wall_scenarios"
+            referencedColumns: ["id"]
+          },
         ]
       }
       wall_selections: {
         Row: {
           application_id: string
+          owner_id: string
           project_id: string
           role_id: string
           selected_at: string
@@ -3476,6 +3755,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           application_id: string
+          owner_id: string
           project_id: string
           role_id: string
           selected_at?: string
@@ -3483,6 +3763,7 @@ export type Database = {
         }
         Update: {
           application_id?: string
+          owner_id?: string
           project_id?: string
           role_id?: string
           selected_at?: string
@@ -3511,6 +3792,27 @@ export type Database = {
             referencedColumns: ["application_id"]
           },
           {
+            foreignKeyName: "wall_selections_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "v_wall_roles"
+            referencedColumns: ["application_id"]
+          },
+          {
+            foreignKeyName: "wall_selections_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wall_selections_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "v_profile_network"
+            referencedColumns: ["profile_id"]
+          },
+          {
             foreignKeyName: "wall_selections_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
@@ -3534,28 +3836,28 @@ export type Database = {
           {
             foreignKeyName: "wall_selections_role_id_fkey"
             columns: ["role_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "roles"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "wall_selections_role_id_fkey"
             columns: ["role_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "v_casting_signals"
             referencedColumns: ["role_id"]
           },
           {
             foreignKeyName: "wall_selections_role_id_fkey"
             columns: ["role_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "v_role_stats"
             referencedColumns: ["role_id"]
           },
           {
             foreignKeyName: "wall_selections_role_id_fkey"
             columns: ["role_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "v_wall_roles"
             referencedColumns: ["role_id"]
           },
@@ -3978,6 +4280,41 @@ export type Database = {
           },
         ]
       }
+      v_wall_placements: {
+        Row: {
+          actor_name: string | null
+          application_id: string | null
+          application_status:
+            | Database["public"]["Enums"]["application_status"]
+            | null
+          duration_s: number | null
+          owner_id: string | null
+          project_id: string | null
+          role_id: string | null
+          scenario_id: string | null
+          selected_at: string | null
+          selected_by: string | null
+          self_tape_id: string | null
+          talent_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "applications_talent_id_fkey"
+            columns: ["talent_id"]
+            isOneToOne: false
+            referencedRelation: "talent_profiles"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "applications_talent_id_fkey"
+            columns: ["talent_id"]
+            isOneToOne: false
+            referencedRelation: "v_talent_card"
+            referencedColumns: ["profile_id"]
+          },
+        ]
+      }
       v_wall_roles: {
         Row: {
           actor_name: string | null
@@ -3986,13 +4323,13 @@ export type Database = {
             | Database["public"]["Enums"]["application_status"]
             | null
           auditions: number | null
+          callbacks: number | null
           casting_call_id: string | null
           casting_created_at: string | null
           casting_title: string | null
           created_at: string | null
           description: string | null
           duration_s: number | null
-          interesting: number | null
           name: string | null
           project_id: string | null
           role_group: string | null
@@ -4002,6 +4339,7 @@ export type Database = {
           selected_at: string | null
           selected_by: string | null
           self_tape_id: string | null
+          shortlisted: number | null
           sort_order: number | null
           talent_id: string | null
         }
@@ -4055,41 +4393,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_casting_signals"
             referencedColumns: ["casting_call_id"]
-          },
-          {
-            foreignKeyName: "wall_selections_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: false
-            referencedRelation: "applications"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "wall_selections_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: false
-            referencedRelation: "v_candidates"
-            referencedColumns: ["application_id"]
-          },
-          {
-            foreignKeyName: "wall_selections_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: false
-            referencedRelation: "v_casting_signals"
-            referencedColumns: ["application_id"]
-          },
-          {
-            foreignKeyName: "wall_selections_selected_by_fkey"
-            columns: ["selected_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "wall_selections_selected_by_fkey"
-            columns: ["selected_by"]
-            isOneToOne: false
-            referencedRelation: "v_profile_network"
-            referencedColumns: ["profile_id"]
           },
         ]
       }
@@ -4149,6 +4452,7 @@ export type Database = {
       }
       can_review_org: { Args: { p_org: string }; Returns: boolean }
       can_see_project: { Args: { p_project: string }; Returns: boolean }
+      can_simulate: { Args: { p_project: string }; Returns: boolean }
       can_use_tape_still: { Args: { p_name: string }; Returns: boolean }
       casting_call_is_public: {
         Args: { p_casting_call: string }
@@ -4290,6 +4594,10 @@ export type Database = {
       role_project_id: { Args: { p_role: string }; Returns: string }
       self_tape_org_id: { Args: { p_self_tape: string }; Returns: string }
       self_tape_project_id: { Args: { p_self_tape: string }; Returns: string }
+      set_scenario_slot: {
+        Args: { p_application: string; p_role: string; p_scenario: string }
+        Returns: undefined
+      }
       set_wall_order: {
         Args: { p_order: string[]; p_project: string }
         Returns: undefined
@@ -4297,6 +4605,10 @@ export type Database = {
       set_wall_selection: {
         Args: { p_application: string; p_role: string }
         Returns: undefined
+      }
+      share_wall_scenario: {
+        Args: { p_name: string; p_project: string }
+        Returns: string
       }
       storage_path_is_own: { Args: { p_name: string }; Returns: boolean }
       talent_applied_to_casting: {
@@ -4340,6 +4652,10 @@ export type Database = {
       transfer_organization_ownership: {
         Args: { p_org: string; p_to: string }
         Returns: undefined
+      }
+      wall_placeable: {
+        Args: { p_application: string; p_role: string }
+        Returns: boolean
       }
     }
     Enums: {

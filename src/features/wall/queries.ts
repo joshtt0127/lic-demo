@@ -1,17 +1,22 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  deleteWallScenario,
   getWallProject,
   listSelectionHistory,
   listWallCandidates,
+  listWallPlacements,
   listWallRoles,
+  listWallScenarios,
   setWallOrder,
   setWallSelection,
+  shareWallScenario,
   signSelfTapes,
   subscribeToWall,
+  type WallBoard,
   type WallProject,
 } from '@/data/repositories/wall'
-import type { WallRoleViewRow } from '@/types/database'
+import type { WallPlacementRow } from '@/types/database'
 
 /**
  * The Wall — données serveur.
@@ -26,7 +31,21 @@ export const wallKeys = {
   project: (projectId: string | undefined) => ['wall-project', projectId] as const,
   roles: (projectId: string | undefined) => ['wall-roles', projectId] as const,
   candidates: (roleId: string | undefined) => ['wall-candidates', roleId] as const,
-  history: (roleId: string | undefined) => ['wall-history', roleId] as const,
+  history: (roleId: string | undefined, board?: string) => ['wall-history', roleId, board] as const,
+  placements: (projectId: string | undefined, board: string) => ['wall-placements', projectId, board] as const,
+  scenarios: (projectId: string | undefined) => ['wall-scenarios', projectId] as const,
+}
+
+/** Clé stable d'un mur : `live`, `mine` ou l'id du scénario. */
+export function boardKey(board: WallBoard): string {
+  return board.kind === 'scenario' ? board.id : board.kind
+}
+
+/** Lit `?board=` : `mine`, l'id d'un scénario, sinon Live. */
+export function parseBoard(value: string | null): WallBoard {
+  if (value === 'mine') return { kind: 'mine' }
+  if (value && /^[0-9a-f-]{36}$/i.test(value)) return { kind: 'scenario', id: value }
+  return { kind: 'live' }
 }
 
 export function useWallProject(projectId: string | undefined) {
@@ -44,6 +63,7 @@ export function useWallRoles(projectId: string | undefined) {
     if (!projectId) return
     return subscribeToWall(projectId, () => {
       void queryClient.invalidateQueries({ queryKey: wallKeys.roles(projectId) })
+      void queryClient.invalidateQueries({ queryKey: ['wall-placements', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['wall-history'] })
     })
   }, [projectId, queryClient])
@@ -65,11 +85,29 @@ export function useWallCandidates(roleId: string | undefined, enabled = true) {
   })
 }
 
-export function useSelectionHistory(roleId: string | undefined, enabled = true) {
+export function useSelectionHistory(roleId: string | undefined, board: WallBoard, enabled = true) {
   return useQuery({
-    queryKey: wallKeys.history(roleId),
-    queryFn: () => listSelectionHistory(roleId as string),
+    queryKey: wallKeys.history(roleId, boardKey(board)),
+    queryFn: () => listSelectionHistory(roleId as string, board),
     enabled: Boolean(roleId) && enabled,
+  })
+}
+
+export function useWallPlacements(projectId: string | undefined, board: WallBoard) {
+  return useQuery({
+    queryKey: wallKeys.placements(projectId, boardKey(board)),
+    queryFn: () => listWallPlacements(projectId as string, board),
+    enabled: Boolean(projectId) && board.kind !== 'live',
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  })
+}
+
+export function useWallScenarios(projectId: string | undefined) {
+  return useQuery({
+    queryKey: wallKeys.scenarios(projectId),
+    queryFn: () => listWallScenarios(projectId as string),
+    enabled: Boolean(projectId),
   })
 }
 
@@ -83,8 +121,9 @@ export function useTapeVideo(selfTapeId: string | null | undefined) {
   })
 }
 
-export function useWallMutations(projectId: string | undefined) {
+export function useWallMutations(projectId: string | undefined, board: WallBoard = { kind: 'mine' }) {
   const queryClient = useQueryClient()
+  const placementsKey = wallKeys.placements(projectId, boardKey(board))
 
   const select = useMutation({
     mutationFn: ({
@@ -96,36 +135,41 @@ export function useWallMutations(projectId: string | undefined) {
       /** Ce que la carte affiche avant la confirmation du serveur. */
       actorName?: string | null
       selfTapeId?: string | null
-    }) =>
-      setWallSelection(roleId, applicationId),
+    }) => setWallSelection(roleId, applicationId, board),
     // Le mur change tout de suite ; le serveur confirme (ou on revient en arrière).
     onMutate: async ({ roleId, applicationId, actorName, selfTapeId }) => {
-      const key = wallKeys.roles(projectId)
-      await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData<WallRoleViewRow[]>(key)
-      queryClient.setQueryData<WallRoleViewRow[]>(key, (roles) =>
-        roles?.map((role) =>
-          role.role_id === roleId
-            ? {
-                ...role,
-                application_id: applicationId,
-                actor_name: applicationId ? (actorName ?? role.actor_name) : null,
-                // Jamais l'image de l'ancien comédien sous le nom du nouveau.
-                self_tape_id: applicationId ? (selfTapeId ?? null) : null,
-                application_status: null,
-                selected_at: applicationId ? new Date().toISOString() : null,
-              }
-            : role,
-        ),
-      )
+      await queryClient.cancelQueries({ queryKey: placementsKey })
+      const previous = queryClient.getQueryData<WallPlacementRow[]>(placementsKey)
+      queryClient.setQueryData<WallPlacementRow[]>(placementsKey, (rows) => {
+        const rest = (rows ?? []).filter((row) => row.role_id !== roleId)
+        if (!applicationId || !projectId) return rest
+        return [
+          ...rest,
+          {
+            project_id: projectId,
+            role_id: roleId,
+            owner_id: board.kind === 'mine' ? 'me' : null,
+            scenario_id: board.kind === 'scenario' ? board.id : null,
+            application_id: applicationId,
+            selected_by: null,
+            selected_at: new Date().toISOString(),
+            talent_id: '',
+            application_status: 'under_review',
+            actor_name: actorName ?? '',
+            // Jamais l'image de l'ancien comédien sous le nom du nouveau.
+            self_tape_id: selfTapeId ?? null,
+            duration_s: null,
+          },
+        ]
+      })
       return { previous }
     },
     onError: (_error, _input, context) => {
-      if (context?.previous) queryClient.setQueryData(wallKeys.roles(projectId), context.previous)
+      if (context) queryClient.setQueryData(placementsKey, context.previous)
     },
     onSettled: (_data, _error, { roleId }) => {
-      void queryClient.invalidateQueries({ queryKey: wallKeys.roles(projectId) })
-      void queryClient.invalidateQueries({ queryKey: wallKeys.history(roleId) })
+      void queryClient.invalidateQueries({ queryKey: placementsKey })
+      void queryClient.invalidateQueries({ queryKey: ['wall-history', roleId] })
     },
   })
 
@@ -148,5 +192,15 @@ export function useWallMutations(projectId: string | undefined) {
     },
   })
 
-  return { select, arrange }
+  const share = useMutation({
+    mutationFn: (name: string) => shareWallScenario(projectId as string, name),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: wallKeys.scenarios(projectId) }),
+  })
+
+  const removeScenario = useMutation({
+    mutationFn: (scenarioId: string) => deleteWallScenario(scenarioId),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: wallKeys.scenarios(projectId) }),
+  })
+
+  return { select, arrange, share, removeScenario }
 }

@@ -19,7 +19,7 @@ import { useReviewView } from '@/features/review/viewMode'
 import { WatchMode, type WallAction } from '@/features/review/WatchMode'
 import { SortControl } from '@/features/review/SortControl'
 import type { TeamRating } from '@/features/review/AuditionMeta'
-import { useWallMutations, useWallRoles } from '@/features/wall/queries'
+import { useWallMutations, useWallPlacements } from '@/features/wall/queries'
 import { useBatchStatus, useQueueTapes } from '@/features/review/queries'
 import { useApplicationLabels, useLabelMutations, useOrgLabels } from '@/features/review/labels'
 import { DEFAULT_DIR, buildQueue, parseSortMode, sortQueue, toCsv, type QueueItem, type SortDir } from '@/features/review/sort'
@@ -56,6 +56,8 @@ function readPageSize(): number {
  * the only place, with the player, where a status moves. No bulk action, no
  * row, no card ever changes a status.
  */
+const MY_SIMULATION = { kind: 'mine' } as const
+
 export function CastingRoomPage() {
   const { castingId } = useParams()
   const [params, setParams] = useSearchParams()
@@ -71,8 +73,9 @@ export function CastingRoomPage() {
   const team = useProjectTeam(projectId)
   const solo = isSolo(access)
   const mayRate = canRate(access)
-  const wallRoles = useWallRoles(projectId)
-  const wallSelect = useWallMutations(projectId).select
+  // « Place on Wall » pose sur My simulation : jamais un statut, jamais Live.
+  const myWall = useWallPlacements(projectId, MY_SIMULATION)
+  const wallSelect = useWallMutations(projectId, MY_SIMULATION).select
   const roles = useMemo(() => casting.data?.roles ?? [], [casting.data?.roles])
   const roleIds = roles.map((role) => role.id)
   const candidates = useCandidatesForRoles(roleIds)
@@ -256,10 +259,11 @@ export function CastingRoomPage() {
 
   const projectTitle = casting.data.project?.title ?? casting.data.title
   const fromWall = Boolean((location.state as { fromWall?: boolean } | null)?.fromWall) || params.has('wall')
-  const wallUrl = `/studio/projects/${casting.data.project_id}/wall`
-  const wallCard = (key: string) => wallRoles.data?.find((row) => row.role_id === key)
+  const wallBoard = params.get('board')
+  const wallUrl = `/studio/projects/${casting.data.project_id}/wall${wallBoard ? `?board=${wallBoard}` : ''}`
+  const wallCard = (key: string) => myWall.data?.find((row) => row.role_id === key)
   const wall: WallAction | undefined =
-    mayRate && wallRoles.data
+    mayRate && myWall.data
       ? {
           status: (item) => {
             const card = wallCard(item.role_id)

@@ -375,7 +375,7 @@ const { error: resubmitError } = await talent.supabase
   .eq('id', application.id)
 check('a withdrawn application cannot be revived', Boolean(resubmitError), resubmitError?.message?.slice(0, 70))
 
-console.log('\n11 · Video Casting Breakdown™ — who sees a brief')
+console.log('\n11 · Video Casting Breakdown — who sees a brief')
 const anon = client()
 const brief = (roleId, visibility) => ({
   project_id: project.id,

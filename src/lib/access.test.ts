@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canSimulate,
   ASSIGNABLE_ORG_ROLES,
   can,
   canAccessSurface,
@@ -163,5 +164,16 @@ describe('project access (Production Spec, « Team castings »)', () => {
   it('reads a status as the decision it stands for', () => {
     expect(decisionOf('not_selected')).toBe('passed')
     expect(decisionOf('under_review')).toBeNull()
+  })
+})
+
+describe('canSimulate (The Wall)', () => {
+  const base = { mode: 'team' as const, permissions: defaultPermissions('team') }
+  it('lets Deciders, Reviewers and Project Admins simulate, never Viewers', () => {
+    expect(canSimulate({ ...base, role: 'decider', isAdmin: false })).toBe(true)
+    expect(canSimulate({ ...base, role: 'reviewer', isAdmin: false })).toBe(true)
+    expect(canSimulate({ ...base, role: null, isAdmin: true })).toBe(true)
+    expect(canSimulate({ ...base, role: 'viewer', isAdmin: false })).toBe(false)
+    expect(canSimulate(null)).toBe(false)
   })
 })

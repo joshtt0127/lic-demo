@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Download, Image as ImageIcon, Monitor, Presentation, Printer, X } from 'lucide-react'
+import { AlertTriangle, Download, Image as ImageIcon, Monitor, Presentation, Printer, X, FileSpreadsheet } from 'lucide-react'
 import { Button, Checkbox } from '@/components/ui'
 import { useToast } from '@/components/Toast'
 import { cn } from '@/lib/cn'
@@ -39,6 +39,8 @@ const IMAGE_WIDTH = 3200
 
 export type ExportSource = {
   document: Omit<ExportDocument, 'cards' | 'scopeLabel' | 'progressLabel'>
+  /** CSV avec les contacts des talents posés (agence, agent), pour la vue affichée. */
+  onCsv?: () => Promise<void>
   /** Cartes de tout le projet et de la catégorie affichée, dans l'ordre du mur. */
   all: { cards: ExportCard[]; progressLabel: string }
   current: { cards: ExportCard[]; progressLabel: string; label: string } | null
@@ -239,7 +241,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
             <h2 id="wall-export-title" className="font-display text-[19px] font-extrabold tracking-[-0.01em] text-ink">
               Export The Wall
             </h2>
-            <p className="text-[12.5px] text-muted">Recomposed for the format you choose — never a screenshot.</p>
+            <p className="text-[12.5px] text-muted">PDF, CSV with contacts, or print. Recomposed for the format you choose, never a screenshot.</p>
           </div>
           <button
             type="button"
@@ -383,6 +385,24 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
             <Button variant="ghost" onClick={onClose} disabled={busy} className="flex-1 sm:flex-none">
               Cancel
             </Button>
+            {source.onCsv && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                icon={<FileSpreadsheet className="h-4 w-4" />}
+                className="flex-1 sm:flex-none"
+                onClick={async () => {
+                  setBusy(true)
+                  try {
+                    await source.onCsv?.()
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+              >
+                CSV with contacts
+              </Button>
+            )}
             <Button
               onClick={run}
               disabled={busy || doc.cards.length === 0}

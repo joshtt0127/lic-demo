@@ -63,8 +63,8 @@ Trois surfaces dans une seule app (+ `/auth/*` et `/onboarding`) :
 | `/talent/*`      | **Talent** (desktop pleine largeur, tab bar en bas sur téléphone) | `talent/TalentLayout.tsx` |
 
 - **Studio** sous-routes : `/studio` (home), `/studio/casting-calls`, `/studio/casting/:id`
-  (dashboard) et `/studio/casting/:id/console` (**selection console** : board kanban par statut
-  réel + vue Wall par rôle), `/studio/projects`, `/studio/talent`, `/studio/calendar`,
+  (dashboard) et `/studio/casting/:id/review` (**The Casting Room** : List, Grid et Board ;
+  `/console` y redirige), `/studio/projects`, `/studio/talent`, `/studio/calendar`,
   `/studio/reports` (**analytics** : entonnoir, volume hebdo, délais médians, tableau par
   casting, activité d'équipe, export CSV), `/studio/team`, `/studio/settings`,
   `/studio/messages`, `/studio/notifications`.
@@ -206,32 +206,40 @@ vue multi-rôles). Changer de vue garde tri, filtres, sélection et **position d
 revue** (`cursor`, réaffichée au centre). Clavier en List : ↑↓/J K, Entrée = Watch,
 X = sélection, S = shortlist.
 
-## The Wall™ (`/studio/projects/:id/wall`)
+## The Wall (`/studio/projects/:id/wall`)
 
-Le mur de casting d'un projet : une carte par rôle, un comédien retenu par carte
-(`src/features/wall/`). Démo : `npm run db:seed:wall` (série « Clem », 8 rôles,
-5 posés, Julien confirmé). Tests : `e2e/wall.spec.ts`, `order.test.ts`, `render.test.ts`.
+Le mur de casting d'un projet : une carte par rôle (`src/features/wall/`), en
+**trois vues** (User Flow Production, S‑19), choisies par `?board=` :
 
-- **Ordre** : type du rôle (`lead` → `supporting` → `small` → `contestant`) puis
-  l'ordre de la fiche rôle — jamais déduit des auditions. `projects.wall_order`
-  garde l'arrangement de l'équipe (null = importance, bouton Reset).
-- **Sélection ≠ casting** : `wall_selections` (une par rôle) n'est écrite que par
-  `set_wall_selection()` (droits `can_review_org`, audition envoyée avec tape) et
-  journalisée dans `wall_selection_history` (noms figés). Le statut `cast` reste
-  la seule décision ferme (« Confirm casting », `candidate:decide`).
-- **Chiffres** : `v_wall_roles` — `auditions` = candidatures ni brouillon ni retirées ;
-  `interesting` = candidats distincts avec au moins un Yes/Maybe d'un membre qui
-  peut reviewer. Jamais un rang de l'Intelligence Feed™.
-- **Images** : tirées de la self-tape dans le navigateur (`stills.ts`, meilleure
-  image parmi 4 instants), rangées dans le bucket privé `tape-stills`
-  (`<org>/<self_tape>.jpg`, table `tape_stills`). Pas d'image : fond neutre, jamais un headshot.
-- **Temps réel** : abonnement au journal (`wall_selection_history`) + relecture 30 s.
-- **Export** (`render.ts`) : recomposé sur canvas pour chaque format (image,
-  fond d'écran FHD/QHD/4K, impression A4/A3 multi-pages, présentation sans
-  chiffres internes). `planGrid` / `paginate` sont des fonctions pures testées.
-- **Review Queue** : « Place on Wall » (touche W dans le lecteur, ou lot d'une
-  audition) ; `?wall=` affiche le bandeau « Back to The Wall ».
-- Capacités `wall:select` / `wall:export` dans `lib/access.ts` (owner, admin, member).
+- **Live** (défaut, tout le monde) : seuls les talents **Cast**. Dérivée des
+  statuts (`v_wall_roles`) : le mur ne stocke jamais qui est casté.
+- **My simulation** (`?board=mine`, moi seul) : `wall_selections`, une par rôle
+  **et par personne**, écrite par `set_wall_selection()`. « Place on Wall » du
+  lecteur de la Casting Room pose ici.
+- **Scenarios** (`?board=<id>`, partagés, nommés) : « Share as scenario » copie
+  ma simulation (`share_wall_scenario()`), `set_scenario_slot()` l'édite.
+  Suppression : l'auteur ou un Project Admin.
+
+Simuler et partager : tout le monde sauf les Viewers (`can_simulate`,
+`canSimulate`). Une simulation porte le bandeau « Simulation » et des cartes en
+pointillés, à l'écran, en présentation et à l'export, et **ne change jamais un
+statut** : seul « Confirm casting » (Decider, après un callback) met un talent Cast.
+Arrange : Project Admin ou Decider. Événements `WALL_SIMULATION_CHANGED`,
+`SCENARIO_SHARED`, `CAST`. Démo : `npm run db:seed:wall` (série « Clem » :
+simulation de Peter 5/8, un scénario partagé, Live = Julien). Tests :
+`e2e/wall.spec.ts`, `order.test.ts`, `render.test.ts`.
+
+- **Carte vide** : « Choose talent » (Casting Room filtrée sur le rôle) et les
+  compteurs « N auditions · N shortlisted · N callbacks », chacun vers la
+  Casting Room filtrée sur rôle + statut. **Carte pourvue** : photo, nom, menu ⌄,
+  pas de compteurs. Pas de numéro de carte.
+- **Menu ⌄** : Watch / Open in Casting Room partout ; Alternatives (Cast,
+  Callback, Shortlisted d'abord) et Clear en simulation ; historique en Live
+  (événements CAST et retours) et en Scenarios.
+- **Images** : tirées de la self-tape dans le navigateur (`stills.ts`), bucket
+  privé `tape-stills`. Pas d'image : fond neutre, jamais un headshot.
+- **Export** (`render.ts`) : image, fond d'écran, impression/PDF A4/A3, et CSV
+  avec les contacts (agence, agent) de la vue affichée.
 
 ## Self-tapes, cycle de vie, équipe
 

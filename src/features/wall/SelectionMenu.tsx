@@ -3,21 +3,25 @@ import { ArrowRight, Check, ChevronDown, ExternalLink, History, Play, X } from '
 import { Avatar } from '@/components/ui'
 import { APPLICATION_STATUS_LABEL, relativeTime } from '@/lib/format'
 import { cn } from '@/lib/cn'
-import type { WallCandidate, WallHistoryEntry } from '@/data/repositories/wall'
+import type { WallBoard, WallCandidate, WallHistoryEntry } from '@/data/repositories/wall'
 import { useSelectionHistory, useWallCandidates } from './queries'
 import { useTapeStills } from './stills'
 import { AuditionStill } from './RoleCard'
 import type { WallRole } from './order'
 
 /**
- * Le petit menu sous le nom du comédien retenu.
+ * Le menu ⌄ du talent posé (User Flow Production, S‑19) :
  *
- * Ce qu'il permet, sans quitter le mur : revoir l'audition, comparer avec les
- * autres candidats considérés pour ce rôle (image de leur audition, nom, avis
- * de l'équipe), en poser un autre — par une action explicite —, vider la
- * carte, relire l'historique des choix, et pour qui en a le droit, confirmer
- * le casting. Remplacer quelqu'un n'efface rien : ni son audition, ni les
- * votes, ni l'historique.
+ *                          Live   My simulation   Scenarios
+ *   Watch audition          ✓          ✓              ✓
+ *   Open in Casting Room    ✓          ✓              ✓
+ *   Alternatives + Place    —          ✓              ✓
+ *   Selection history       ✓          —              ✓
+ *   Clear selection         —          ✓              ✓
+ *   Confirm casting         —       Decider        Decider
+ *
+ * Les Viewers n'ont que Watch, Open in Casting Room et l'historique. Un Cast
+ * n'est jamais retiré du mur : son statut se change dans le lecteur.
  */
 
 const PANEL_WIDTH = 360
@@ -38,12 +42,15 @@ export function ratingSummary(candidate: Pick<WallCandidate, 'good_count' | 'may
   return parts.length ? parts.join(' · ') : 'Not rated yet'
 }
 
-/** Les candidats considérés d'abord (au moins un Yes ou un Maybe), puis les autres. */
+const STATUS_FIRST: Record<string, number> = { cast: 0, callback: 1, shortlisted: 2 }
+
+/** Cast, Callback, Shortlisted d'abord ; puis les candidats considérés (Yes ou Maybe) ; puis les autres. */
 export function rankAlternatives(candidates: WallCandidate[], currentApplicationId: string | null) {
   return candidates
     .filter((candidate) => candidate.application_id !== currentApplicationId)
     .sort(
       (a, b) =>
+        (STATUS_FIRST[a.status] ?? 9) - (STATUS_FIRST[b.status] ?? 9) ||
         Number(b.good_count + b.maybe_count > 0) - Number(a.good_count + a.maybe_count > 0) ||
         b.good_count - a.good_count ||
         b.maybe_count - a.maybe_count ||
@@ -54,6 +61,7 @@ export function rankAlternatives(candidates: WallCandidate[], currentApplication
 
 export function SelectionMenu({
   role,
+  board,
   anchor,
   orgId,
   profileId,
@@ -68,10 +76,13 @@ export function SelectionMenu({
   onOpenQueue,
 }: {
   role: WallRole
+  board: WallBoard
   anchor: HTMLElement
   orgId: string | undefined
   profileId: string | undefined
+  /** Simuler : tout le monde sauf les Viewers. */
   canEdit: boolean
+  /** Decider (matrice de permissions) : Confirm casting. */
   canDecide: boolean
   busy: boolean
   onClose: () => void
@@ -87,8 +98,11 @@ export function SelectionMenu({
   const [showAll, setShowAll] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  const candidates = useWallCandidates(role.role_id)
-  const history = useSelectionHistory(role.role_id)
+  const live = board.kind === 'live'
+  const simulating = !live && canEdit
+  const showHistory = board.kind !== 'mine'
+  const candidates = useWallCandidates(role.role_id, !live)
+  const history = useSelectionHistory(role.role_id, board, showHistory)
   const alternatives = useMemo(
     () => rankAlternatives(candidates.data ?? [], role.application_id),
     [candidates.data, role.application_id],
@@ -167,12 +181,16 @@ export function SelectionMenu({
     >
       <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-3 pt-4">
         <div className="min-w-0">
-          <p className="tech-label">On the Wall · {role.name}</p>
+          <p className="tech-label">
+            {live ? 'Live' : board.kind === 'mine' ? 'My simulation' : 'Scenario'} · {role.name}
+          </p>
           <p className="mt-1 truncate font-display text-[17px] font-extrabold tracking-[-0.01em] text-ink">
             {role.actor_name}
           </p>
           <p className="mt-0.5 text-[12px] text-muted">
-            {confirmed ? 'Casting confirmed' : 'Provisional selection'}
+            {confirmed
+              ? 'Cast'
+              : `Simulation · ${APPLICATION_STATUS_LABEL[role.application_status ?? 'under_review']}`}
             {lastChange && lastChange.new_application_id === role.application_id
               ? ` · ${personName(lastChange.changer)}, ${relativeTime(lastChange.changed_at)}`
               : role.selected_at
@@ -191,26 +209,33 @@ export function SelectionMenu({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="grid grid-cols-2 gap-2 px-4 pt-3">
+        <div className="grid grid-cols-[auto_1fr] gap-2 px-4 pt-3">
           <button
             type="button"
             onClick={() =>
               role.application_id &&
               onWatch({ applicationId: role.application_id, selfTapeId: role.self_tape_id, name: role.actor_name ?? '' })
             }
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-btn bg-ink text-[13px] font-semibold text-white hover:bg-ink/90"
+            className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-btn bg-ink px-3 text-[13px] font-semibold text-white hover:bg-ink/90"
           >
             <Play className="h-3.5 w-3.5 fill-current" aria-hidden /> Watch audition
           </button>
           <button
             type="button"
             onClick={onOpenQueue}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-btn border border-line bg-card text-[13px] font-semibold text-ink hover:bg-paper"
+            className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-btn border border-line bg-card px-3 text-[13px] font-semibold text-ink hover:bg-paper"
           >
-            Review queue <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+            Open in Casting Room <ExternalLink className="h-3.5 w-3.5" aria-hidden />
           </button>
         </div>
 
+        {live && (
+          <p className="px-4 pt-3 text-[12.5px] leading-snug text-muted">
+            A Cast stays on The Wall. To change it, change the status in the player.
+          </p>
+        )}
+
+        {!live && (
         <section className="px-4 pb-2 pt-4" aria-label="Alternative candidates">
           <div className="flex items-baseline justify-between">
             <h4 className="tech-label">Alternatives</h4>
@@ -251,12 +276,12 @@ export function SelectionMenu({
                     <p className="truncate text-[13.5px] font-semibold text-ink">{candidate.name}</p>
                     <p className="truncate text-[12px] text-muted">
                       {ratingSummary(candidate)}
-                      {['shortlisted', 'callback', 'offer', 'cast'].includes(candidate.status)
+                      {['shortlisted', 'callback', 'cast'].includes(candidate.status)
                         ? ` · ${APPLICATION_STATUS_LABEL[candidate.status]}`
                         : ''}
                     </p>
                   </div>
-                  {canEdit && (
+                  {simulating && (
                     <button
                       type="button"
                       onClick={() => onPlace(candidate)}
@@ -280,7 +305,9 @@ export function SelectionMenu({
             </button>
           )}
         </section>
+        )}
 
+        {showHistory && (
         <section className="border-t border-line px-4 py-3">
           <button
             type="button"
@@ -295,9 +322,10 @@ export function SelectionMenu({
           </button>
           {historyOpen && <HistoryList entries={history.data} loading={history.isLoading} />}
         </section>
+        )}
       </div>
 
-      {(canDecide || canEdit) && (
+      {simulating && (
         <div className="flex items-center justify-between gap-2 border-t border-line bg-[#FBFAF7] px-4 py-3">
           {canEdit ? (
             <button
@@ -316,12 +344,15 @@ export function SelectionMenu({
               <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-signal-good">
                 <Check className="h-3.5 w-3.5" aria-hidden /> Cast confirmed
               </span>
+            ) : role.application_status !== 'callback' ? (
+              // Cast suit un callback (six statuts) : la raison, jamais un bouton mort.
+              <span className="text-right text-[12px] leading-snug text-muted">Confirm casting after a callback</span>
             ) : (
               <button
                 type="button"
                 onClick={onConfirm}
                 disabled={busy}
-                title="The Wall shows provisional choices. Confirming casting sets this audition to Cast."
+                title="A simulation never changes a status. Confirming casting sets this audition to Cast, and puts it on Live."
                 className="inline-flex h-8 items-center gap-1.5 rounded-full bg-gold px-3.5 text-[12.5px] font-bold text-ink hover:brightness-95 disabled:opacity-40"
               >
                 Confirm casting

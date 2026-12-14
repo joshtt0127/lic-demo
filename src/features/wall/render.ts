@@ -31,6 +31,8 @@ export type ExportDocument = {
   credits: string[]
   scopeLabel: string
   progressLabel: string
+  /** « My simulation », « Scenario: Bold choice » : bandeau Simulation et cartes en pointillés. Null pour Live. */
+  simulation?: string | null
   exportedAt: Date
   cards: ExportCard[]
 }
@@ -205,6 +207,7 @@ async function drawCard(
   w: number,
   options: RenderOptions,
   colors: (typeof COLORS)['light'],
+  simulation = false,
 ) {
   const pad = w * PAD
   const inner = w - 2 * pad
@@ -218,6 +221,17 @@ async function drawCard(
   roundRect(context, x, y, w, h, w * 0.075)
   context.fill()
   context.restore()
+
+  if (simulation) {
+    // Une simulation se reconnaît partout, même imprimée : bord en pointillés.
+    context.save()
+    context.strokeStyle = options.theme === 'dark' ? 'rgba(255,255,255,0.55)' : 'rgba(21,20,15,0.38)'
+    context.setLineDash([w * 0.03, w * 0.022])
+    context.lineWidth = Math.max(1.5, w * 0.008)
+    roundRect(context, x, y, w, h, w * 0.075)
+    context.stroke()
+    context.restore()
+  }
 
   let cursor = y + pad
   const titleSize = w * TITLE
@@ -333,7 +347,20 @@ export async function renderWall(document_: ExportDocument, options: RenderOptio
   context.textBaseline = 'top'
   context.fillStyle = onBg.muted
   context.font = `600 ${u * 0.95}px ${SANS}`
-  context.fillText(`THE WALL · ${document_.scopeLabel.toUpperCase()}`, textX, margin + u * 0.2)
+  const kicker = `THE WALL · ${document_.scopeLabel.toUpperCase()}`
+  context.fillText(kicker, textX, margin + u * 0.2)
+  if (document_.simulation) {
+    const label = `SIMULATION · ${document_.simulation.toUpperCase()}`
+    const bx = textX + context.measureText(kicker).width + u * 1
+    context.font = `700 ${u * 0.85}px ${SANS}`
+    const tw = context.measureText(label).width
+    context.fillStyle = colors.accent
+    roundRect(context, bx, margin - u * 0.1, tw + u * 1.2, u * 1.5, u * 0.75)
+    context.fill()
+    context.fillStyle = '#15140F'
+    context.fillText(label, bx + u * 0.6, margin + u * 0.25)
+    context.font = `600 ${u * 0.95}px ${SANS}`
+  }
   context.fillStyle = onBg.ink
   context.font = `800 ${u * 3}px ${DISPLAY}`
   const titleMax = W - textX - margin - u * 22
@@ -373,6 +400,7 @@ export async function renderWall(document_: ExportDocument, options: RenderOptio
       plan.cardWidth,
       options,
       colors,
+      Boolean(document_.simulation),
     )
   }
 

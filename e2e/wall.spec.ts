@@ -8,12 +8,12 @@ import { signInAs } from './env'
  * seed l'a laissé : la démo reste présentable après chaque passage.
  */
 
-/** Depuis une carte vide : la file du rôle, une audition, « Place on Wall », retour au mur. */
+/** Depuis une carte vide de My simulation : la Casting Room du rôle, le lecteur, « Place on Wall », retour au mur. */
 async function placeFromQueue(page: Page, role: string, actor: string) {
-  await page.getByRole('article', { name: `${role}, open role` }).getByRole('button', { name: 'Choose an Actor' }).click()
-  await expect(page).toHaveURL(/\/review\?role=/)
+  await page.getByRole('article', { name: `${role}, open role` }).getByRole('button', { name: 'Choose talent' }).click()
+  await expect(page).toHaveURL(/\/review\?role=.*board=mine/)
   await expect(page.getByText(`Choosing an actor for ${role}.`)).toBeVisible()
-  // « Place on Wall » lives in the player (Production Spec, S‑15).
+  // « Place on Wall » lives in the player (Production Spec, S‑15), and places on My simulation.
   await page.getByRole('button', { name: `Watch ${actor}’s audition`, exact: false }).first().click()
   await page.getByRole('dialog', { name: `Watching ${actor}` }).getByRole('button', { name: /Place on Wall/ }).click()
   await expect(page.getByText(`${actor} placed on the Wall as ${role}`)).toBeVisible()
@@ -22,24 +22,32 @@ async function placeFromQueue(page: Page, role: string, actor: string) {
   await expect(page.locator('h1', { hasText: 'Clem' })).toBeVisible()
 }
 
-async function openWall(page: Page) {
+async function openWall(page: Page, view: 'Live' | 'My simulation' = 'Live') {
   await page.goto('/studio/projects')
   await page.getByRole('link', { name: 'The Wall' }).first().waitFor()
   const card = page.locator('li', { has: page.getByText('Clem', { exact: true }) })
   await card.getByRole('link', { name: 'The Wall' }).click()
   await expect(page.locator('h1', { hasText: 'Clem' })).toBeVisible()
+  if (view !== 'Live') {
+    await page.getByRole('radio', { name: view }).click()
+    await expect(page.getByRole('note').filter({ hasText: 'Simulation' })).toBeVisible()
+    await expect(page.locator('article h3').first()).toBeVisible()
+  }
 }
+
+const titles = (page: Page) => page.locator('article h3')
+const card = (page: Page, role: string) =>
+  page.locator('article[data-role-id]', { has: page.locator('h3', { hasText: new RegExp(`^${role}$`) }) })
 
 test.describe('The Wall', () => {
   test.beforeEach(async ({ page }) => {
     await signInAs(page, 'peter@letitcast.demo', 'studio')
   })
 
-  test('une carte par rôle, dans l’ordre d’importance, avec les vrais chiffres', async ({ page }) => {
+  test('Live : une carte par rôle, seuls les Cast, et des compteurs qui mènent à la Casting Room', async ({ page }) => {
     await openWall(page)
-    const titles = page.locator('article h3')
-    await expect(titles).toHaveCount(8)
-    await expect(titles).toHaveText([
+    await expect(page.getByRole('radio', { name: 'Live' })).toHaveAttribute('aria-checked', 'true')
+    await expect(titles(page)).toHaveText([
       'Clem',
       'Alizée',
       'Mademoiselle Lecoutre',
@@ -49,57 +57,94 @@ test.describe('The Wall', () => {
       'La Radiologue',
       'Mélusine',
     ])
-    await expect(page.getByText('5 of 8', { exact: true })).toBeVisible()
+    // Live: only Cast talents. Julien is cast; the simulation's choices are not here.
+    await expect(page.getByText('1 of 8', { exact: true })).toBeVisible()
+    await expect(page.getByText('roles cast', { exact: false }).first()).toBeVisible()
+    await expect(card(page, 'Julien').getByText('Julien Faure')).toBeVisible()
+    await expect(page.getByRole('article', { name: 'Maman Parc, open role' })).toBeVisible()
+    await expect(page.getByRole('note').filter({ hasText: 'Simulation' })).toHaveCount(0)
 
-    // Rôle ouvert : l'action et les chiffres, jamais d'image de remplacement.
+    // Rôle vide : « Choose talent » et les compteurs, jamais d'image de remplacement, pas de numéro.
     const alizee = page.getByRole('article', { name: 'Alizée, open role' })
-    await expect(alizee.getByRole('button', { name: 'Choose an Actor' })).toBeVisible()
-    await expect(alizee.getByText('12 auditions · 8 interesting')).toBeVisible()
+    await expect(alizee.getByRole('button', { name: 'Choose talent' })).toBeVisible()
+    await expect(alizee.getByRole('button', { name: '12 auditions' })).toBeVisible()
     await expect(alizee.locator('img')).toHaveCount(0)
-
-    // Aucune audition : pas de file vide, un état clair.
-    const melusine = page.getByRole('article', { name: 'Mélusine, open role' })
-    await expect(melusine.getByText('No auditions yet')).toBeVisible()
+    await expect(page.getByRole('article', { name: 'Mélusine, open role' }).getByText('No auditions yet')).toBeVisible()
 
     // Catégories : celles de la production, groupes compris.
     await page.getByRole('tab', { name: /Small Roles/ }).click()
-    await expect(titles).toHaveText(['Maman Parc', 'La Radiologue', 'Mélusine'])
+    await expect(titles(page)).toHaveText(['Maman Parc', 'La Radiologue', 'Mélusine'])
     await expect(page).toHaveURL(/view=small/)
     await page.getByRole('tab', { name: /La famille Parc/ }).click()
-    await expect(titles).toHaveText(['Clem', 'Julien', 'Michel', 'Maman Parc'])
+    await expect(titles(page)).toHaveText(['Clem', 'Julien', 'Michel', 'Maman Parc'])
+
+    // Un compteur ouvre la Casting Room filtrée sur le rôle et le statut.
+    await page.getByRole('tab', { name: /All Roles/ }).click()
+    await page.getByRole('article', { name: 'Mademoiselle Lecoutre, open role' }).getByRole('button', { name: '1 callback' }).click()
+    await expect(page).toHaveURL(/\/review\?role=.*status=callback/)
   })
 
-  test('remplacer, vider, retrouver l’historique — sans rien effacer', async ({ page }) => {
-    await openWall(page)
-    const card = () => page.locator('article[data-role-id]', { has: page.locator('h3', { hasText: /^Maman Parc$/ }) })
-    await expect(card().getByText('Nadia Ferrand')).toBeVisible()
+  test('My simulation : remplacer, vider, choisir dans la Casting Room, sans jamais toucher Live', async ({ page }) => {
+    await openWall(page, 'My simulation')
+    await expect(page.getByRole('note').filter({ hasText: 'A simulation never changes a status' })).toBeVisible()
+    await expect(page.getByText('5 of 8', { exact: true })).toBeVisible()
+    await expect(card(page, 'Maman Parc').getByText('Nadia Ferrand')).toBeVisible()
 
     // Remplacer par une alternative, par une action explicite.
-    await card().getByRole('button', { name: 'Selection options for Maman Parc' }).click()
+    await card(page, 'Maman Parc').getByRole('button', { name: 'Selection options for Maman Parc' }).click()
     const menu = page.getByRole('dialog', { name: 'Maman Parc — selection' })
-    const sarah = menu.getByRole('listitem').filter({ hasText: 'Sarah Lefèvre' })
-    await sarah.getByRole('button', { name: 'Place' }).click()
-    await expect(card().getByText('Sarah Lefèvre')).toBeVisible()
-    // La carte change tout de suite ; le toast arrive quand le serveur a confirmé.
+    // My simulation: no history, alternatives first.
+    await expect(menu.getByRole('button', { name: 'Selection history' })).toHaveCount(0)
+    await menu.getByRole('listitem').filter({ hasText: 'Sarah Lefèvre' }).getByRole('button', { name: 'Place' }).click()
+    await expect(card(page, 'Maman Parc').getByText('Sarah Lefèvre')).toBeVisible()
     await expect(page.getByText('Sarah Lefèvre placed on the Wall as Maman Parc')).toBeVisible()
 
-    // Survit au rechargement, et l'historique garde la trace.
+    // Survit au rechargement (la vue est dans l'adresse).
     await page.reload()
-    await expect(card().getByText('Sarah Lefèvre')).toBeVisible()
-    await card().getByRole('button', { name: 'Selection options for Maman Parc' }).click()
-    await menu.getByRole('button', { name: 'Selection history' }).click()
-    await expect(menu.getByText('Nadia Ferrand', { exact: true }).first()).toBeVisible()
+    await expect(page).toHaveURL(/board=mine/)
+    await expect(card(page, 'Maman Parc').getByText('Sarah Lefèvre')).toBeVisible()
 
-    // Vider la carte : elle redevient une décision ouverte.
+    // Vider la carte.
+    await card(page, 'Maman Parc').getByRole('button', { name: 'Selection options for Maman Parc' }).click()
     await menu.getByRole('button', { name: 'Clear selection' }).click()
     await expect(page.getByText(/Maman Parc is open again/)).toBeVisible()
-    await expect(page.getByRole('article', { name: 'Maman Parc, open role' })).toBeVisible()
     await expect(page.getByText('4 of 8', { exact: true })).toBeVisible()
 
     // Choisir depuis la Casting Room remet la démo en état : Nadia Ferrand.
     await placeFromQueue(page, 'Maman Parc', 'Nadia Ferrand')
-    await expect(card().getByText('Nadia Ferrand')).toBeVisible()
+    await expect(page).toHaveURL(/board=mine/)
+    await expect(card(page, 'Maman Parc').getByText('Nadia Ferrand')).toBeVisible()
     await expect(page.getByText('5 of 8', { exact: true })).toBeVisible()
+
+    // Live n'a pas bougé : une simulation ne change jamais un statut.
+    await page.getByRole('radio', { name: 'Live' }).click()
+    await expect(page.getByRole('article', { name: 'Maman Parc, open role' })).toBeVisible()
+    await expect(page.getByText('1 of 8', { exact: true })).toBeVisible()
+  })
+
+  test('Share as scenario : un mur nommé, partagé, avec son historique', async ({ page }) => {
+    await openWall(page, 'My simulation')
+    const name = `E2E pass ${Date.now()}`
+    await page.getByRole('button', { name: 'Share as scenario' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Share as scenario' })
+    await dialog.getByLabel('Scenario name').fill(name)
+    await dialog.getByRole('button', { name: 'Share', exact: true }).click()
+    await expect(page.getByText(`« ${name} » shared with the team`)).toBeVisible()
+    await expect(page.getByRole('note').filter({ hasText: `Scenario « ${name} »` })).toBeVisible()
+    await expect(page.getByText('5 of 8', { exact: true })).toBeVisible()
+
+    // Scenarios: history and alternatives.
+    await card(page, 'Michel').getByRole('button', { name: 'Selection options for Michel' }).click()
+    const menu = page.getByRole('dialog', { name: 'Michel — selection' })
+    await menu.getByRole('button', { name: 'Selection history' }).click()
+    await expect(menu.getByText('No change recorded yet.')).toBeVisible()
+    await menu.getByRole('button', { name: 'Close' }).click()
+
+    // Nettoyage : seul l'auteur (ou un Project Admin) supprime un scénario.
+    page.once('dialog', (confirm) => void confirm.accept())
+    await page.getByRole('button', { name: 'Delete scenario' }).click()
+    await expect(page.getByText(`« ${name} » deleted`)).toBeVisible()
+    await expect(page.getByRole('radio', { name: 'Live' })).toHaveAttribute('aria-checked', 'true')
   })
 
   test('mode présentation, puis export', async ({ page }) => {
@@ -112,6 +157,9 @@ test.describe('The Wall', () => {
     await page.getByRole('button', { name: 'Export' }).click()
     const dialog = page.getByRole('dialog', { name: 'Export The Wall' })
     await expect(dialog.getByRole('img', { name: 'Preview of the export' })).toBeVisible()
+    const csv = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: 'CSV with contacts' }).click()
+    expect((await csv).suggestedFilename()).toBe('clem-the-wall-live.csv')
     await dialog.getByRole('button', { name: /Wallpaper/ }).click()
     await expect(dialog.getByText('2560 × 1440 px')).toBeVisible()
     const download = page.waitForEvent('download')
@@ -123,14 +171,13 @@ test.describe('The Wall', () => {
 test('la sélection retirée dans le test précédent est rétablie', async ({ page }) => {
   // Filet : si le test de remplacement a échoué en route, la démo est remise ici.
   await signInAs(page, 'peter@letitcast.demo', 'studio')
-  await openWall(page)
+  await openWall(page, 'My simulation')
   const open = page.getByRole('article', { name: 'Maman Parc, open role' })
-  const card = page.locator('article[data-role-id]', { has: page.locator('h3', { hasText: /^Maman Parc$/ }) })
   if (await open.count()) await placeFromQueue(page, 'Maman Parc', 'Nadia Ferrand')
-  if (!(await card.getByText('Nadia Ferrand').count())) {
-    await card.locator('footer button').click()
+  if (!(await card(page, 'Maman Parc').getByText('Nadia Ferrand').count())) {
+    await card(page, 'Maman Parc').getByRole('button', { name: 'Selection options for Maman Parc' }).click()
     const menu = page.getByRole('dialog', { name: 'Maman Parc — selection' })
     await menu.getByRole('listitem').filter({ hasText: 'Nadia Ferrand' }).getByRole('button', { name: 'Place' }).click()
   }
-  await expect(card.getByText('Nadia Ferrand')).toBeVisible()
+  await expect(card(page, 'Maman Parc').getByText('Nadia Ferrand')).toBeVisible()
 })

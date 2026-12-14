@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Let It Cast — The Wall™ demo.
+ * Let It Cast — The Wall demo.
  *
  * A scripted series in Peter's organization, cast from real self-tapes:
  *
@@ -361,6 +361,20 @@ async function seed() {
   const allRoleIds = Object.values(roleIds)
   await db.from('wall_selection_history').delete().eq('project_id', project.id)
   await db.from('wall_selections').delete().eq('project_id', project.id)
+  await db.from('wall_scenarios').delete().eq('project_id', project.id)
+
+  // L'équipe du projet : Peter (créateur, Decider + Admin par trigger), Lara Decider, Eden et Julie Reviewers.
+  for (const [who, projectRole] of [['lara', 'decider'], ['eden', 'reviewer'], ['julie', 'reviewer']]) {
+    die(
+      `project member ${who}`,
+      (await db
+        .from('project_members')
+        .upsert(
+          { project_id: project.id, profile_id: team[who], role: 'member', project_role: projectRole },
+          { onConflict: 'project_id,profile_id' },
+        )).error,
+    )
+  }
   const { data: oldApps } = await db.from('applications').select('id').in('role_id', allRoleIds)
   const stale = (oldApps ?? []).map((app) => app.id)
   if (stale.length) {
@@ -408,7 +422,8 @@ async function seed() {
   }
   console.log(`✓ auditions           ${total} submitted, rated by Peter, Lara, Eden and Julie`)
 
-  // ── Le mur : cinq rôles sur huit, deux avec un historique ──
+  // ── Le mur : My simulation de Peter, cinq rôles sur huit, deux avec un historique.
+  // Live ne montre que les Cast (Julien) ; un scénario partagé reprend la simulation.
   const name = (key) => {
     const person = NEW_TALENTS[key]
     if (person) return `${person.firstName} ${person.lastName}`
@@ -424,6 +439,7 @@ async function seed() {
         (await db.from('wall_selection_history').insert({
           role_id: roleIds[role.name],
           project_id: project.id,
+          owner_id: team.peter,
           previous_application_id: previous ? applications[`${role.name}:${previous}`] : null,
           new_application_id: applicationId,
           previous_name: previous ? name(previous) : null,
@@ -439,6 +455,7 @@ async function seed() {
       'wall',
       (await db.from('wall_selections').insert({
         role_id: roleIds[role.name],
+        owner_id: team.peter,
         project_id: project.id,
         application_id: applications[`${role.name}:${role.wall.pick}`],
         selected_by: team[lastWho],
@@ -447,7 +464,20 @@ async function seed() {
     )
     placed += 1
   }
-  console.log(`✓ the wall            ${placed} of ${ROLES.length} roles selected · Julien confirmed as Cast`)
+  const { data: scenario, error: scenarioError } = await db
+    .from('wall_scenarios')
+    .insert({ project_id: project.id, name: 'Peter’s first pass', created_by: team.peter, created_at: ago(18 * HOUR) })
+    .select('id')
+    .single()
+  die('scenario', scenarioError)
+  const { data: mine } = await db.from('wall_selections').select('role_id, application_id').eq('project_id', project.id)
+  die(
+    'scenario slots',
+    (await db.from('wall_scenario_slots').insert(
+      (mine ?? []).map((row) => ({ scenario_id: scenario.id, role_id: row.role_id, application_id: row.application_id, placed_by: team.peter })),
+    )).error,
+  )
+  console.log(`✓ the wall            Peter's simulation: ${placed} of ${ROLES.length} roles filled · scenario shared · Live: Julien (Cast)`)
 
   // Les triggers ont notifié tout le monde : du bruit de démo, on l'efface.
   const demoIds = [...Object.values(team), ...Object.values(talents).map((t) => t.id), ...extras.map((t) => t.id)]
@@ -455,9 +485,12 @@ async function seed() {
   await db.from('email_outbox').delete().gte('created_at', startedAt).like('to_email', '%@letitcast.demo')
 
   // Vérification : ce que le mur lira.
-  const { data: wall, error: wallError } = await db.from('v_wall_roles').select('name, auditions, interesting, actor_name').eq('project_id', project.id)
+  const { data: wall, error: wallError } = await db
+    .from('v_wall_roles')
+    .select('name, auditions, shortlisted, callbacks, actor_name')
+    .eq('project_id', project.id)
   die('v_wall_roles', wallError)
-  for (const row of wall) console.log(`  · ${row.name.padEnd(22)} ${String(row.auditions).padStart(2)} auditions · ${String(row.interesting).padStart(2)} interesting · ${row.actor_name ?? '— open —'}`)
+  for (const row of wall) console.log(`  · ${row.name.padEnd(22)} ${String(row.auditions).padStart(2)} auditions · ${row.shortlisted} shortlisted · ${row.callbacks} callbacks · Live: ${row.actor_name ?? '— open —'}`)
 
   console.log(`\nOpen /studio/projects/${project.id}/wall as peter@letitcast.demo`)
 }

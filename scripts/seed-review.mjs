@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Let It Cast — Audition Review Queue™ demo.
+ * Let It Cast — Audition Review Queue demo.
  *
  * Fills Peter's organization with a casting worth reviewing:
  *
@@ -8,7 +8,7 @@
  *   Big Brother Australia — Season 16  closed months ago, its decisions are the memory
  *
  * Three talents were noticed on Big Brother (good votes, a positive label) and
- * finally passed. They apply to MasterChef: the Intelligence Feed™ brings them
+ * finally passed. They apply to MasterChef: the Intelligence Feed brings them
  * up with the reason. First-time applicants with a complete dossier fill the
  * Discovery lane. Four producers have voted, labelled and assigned — their
  * votes stay their own.

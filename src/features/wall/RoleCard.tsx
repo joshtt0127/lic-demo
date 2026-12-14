@@ -6,23 +6,60 @@ import type { StillState } from './stills'
 import type { WallRole } from './order'
 
 /**
- * Une carte du mur = un rôle.
+ * Une carte du mur = un rôle (User Flow Production, S‑19).
  *
- * Rôle pourvu : le nom du personnage, une grande image tirée de l'audition du
- * comédien retenu, son nom et le petit menu qui permet d'en changer.
- * Rôle ouvert : la carte reste vide — pas de silhouette, pas d'image de
- * remplacement — et porte l'action « Choose an Actor » avec les chiffres réels
- * des auditions. Un rôle ouvert n'est pas une donnée manquante, c'est une
- * décision qui reste à prendre.
+ * Rôle pourvu : le personnage, l'image tirée de l'audition du talent, son nom
+ * et le menu ⌄. Pas de compteurs.
+ * Rôle vide : le personnage, « Choose talent » (la Casting Room filtrée sur le
+ * rôle) et les compteurs « 32 auditions · 6 shortlisted · 2 callbacks », chacun
+ * menant à la Casting Room filtrée sur le rôle et le statut. Pas de numéro de carte.
+ * Simulation : bord en pointillés, à l'écran, en présentation et à l'export.
  */
 
-export function auditionStats(role: Pick<WallRole, 'auditions' | 'interesting'>) {
-  const auditions = `${role.auditions} audition${role.auditions === 1 ? '' : 's'}`
-  return role.auditions === 0 ? auditions : `${auditions} · ${role.interesting} interesting`
+export type CounterStatus = 'shortlisted' | 'callback' | null
+
+type Counted = Pick<WallRole, 'auditions' | 'shortlisted' | 'callbacks'>
+
+export function counterParts(role: Counted): { label: string; status: CounterStatus; count: number }[] {
+  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+  return [
+    { label: plural(role.auditions, 'audition', 'auditions'), status: null, count: role.auditions },
+    { label: `${role.shortlisted} shortlisted`, status: 'shortlisted', count: role.shortlisted },
+    { label: plural(role.callbacks, 'callback', 'callbacks'), status: 'callback', count: role.callbacks },
+  ]
 }
 
-export const INTERESTING_DEFINITION =
-  'Interesting = distinct candidates with at least one Yes or Maybe from your casting team. Human ratings only, never an Intelligence Feed rank.'
+/** « 32 auditions · 6 shortlisted · 2 callbacks » */
+export function auditionStats(role: Counted) {
+  return counterParts(role)
+    .map((part) => part.label)
+    .join(' · ')
+}
+
+function Counters({ role, onCounter, disabled }: { role: Counted; onCounter: (status: CounterStatus) => void; disabled: boolean }) {
+  const [auditions, ...decided] = counterParts(role)
+  const link = (part: (typeof decided)[number]) => (
+    <button
+      key={part.label}
+      type="button"
+      disabled={disabled}
+      onClick={() => onCounter(part.status)}
+      className="underline-offset-2 hover:text-ink hover:underline disabled:pointer-events-none"
+    >
+      {part.label}
+    </button>
+  )
+  return (
+    <div className="flex flex-col items-center gap-0.5 font-mono text-[11px] leading-snug text-muted">
+      {link(auditions)}
+      <p className="flex items-center gap-1">
+        {link(decided[0])}
+        <span aria-hidden>·</span>
+        {link(decided[1])}
+      </p>
+    </div>
+  )
+}
 
 /** L'image d'une audition, recadrée sans déformation ; un fond neutre sinon. */
 export function AuditionStill({
@@ -64,11 +101,13 @@ export function AuditionStill({
 
 export type RoleCardProps = {
   role: WallRole
-  /** Position dans l'ordre affiché (01, 02…). */
+  /** Position dans l'ordre affiché, montrée seulement pendant l'arrangement. */
   position: number
   still: StillState | undefined
   showStats: boolean
-  canEdit: boolean
+  /** My simulation ou un Scenario : bord en pointillés. */
+  simulation: boolean
+  onCounter: (status: CounterStatus) => void
   /** Mode arrangement : poignée, flèches, glisser-déposer. */
   arranging: boolean
   isFirst: boolean
@@ -91,7 +130,8 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
     position,
     still,
     showStats,
-    canEdit,
+    simulation,
+    onCounter,
     arranging,
     isFirst,
     isLast,
@@ -125,6 +165,7 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
       className={cn(
         'group/card relative flex flex-col rounded-card border bg-card p-2.5 transition-[box-shadow,transform,border-color] duration-200 sm:p-3',
         presentation ? 'border-white/10 shadow-none' : 'border-line shadow-card',
+        simulation && (presentation ? 'border-2 border-dashed border-gold' : 'border-[1.5px] border-dashed border-ink/35'),
         !arranging && !presentation && 'hover:-translate-y-0.5 hover:shadow-card-hover',
         arranging && 'cursor-grab active:cursor-grabbing',
         dropHint && 'border-ink/30',
@@ -149,13 +190,7 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
         >
           <span className="line-clamp-2">{role.name}</span>
         </h3>
-        {arranging ? (
-          <GripVertical className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
-        ) : (
-          <span className="mt-1 shrink-0 font-mono text-[10.5px] tabular-nums text-muted/70">
-            {String(position).padStart(2, '0')}
-          </span>
-        )}
+        {arranging && <GripVertical className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />}
       </header>
 
       {/* L'image : même proportion pour toutes les cartes, recadrage sans déformation. */}
@@ -181,10 +216,17 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
             )}
           </button>
         ) : (
-          <EmptySlot role={role} canEdit={canEdit} showStats={showStats} disabled={arranging} presentation={presentation} onChoose={onChoose} />
+          <EmptySlot
+            role={role}
+            showStats={showStats}
+            disabled={arranging}
+            presentation={presentation}
+            onChoose={onChoose}
+            onCounter={onCounter}
+          />
         )}
 
-        {confirmed && (
+        {confirmed && simulation && (
           <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink shadow-sm">
             <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
             Cast
@@ -215,15 +257,10 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
               </button>
             )}
           </div>
-          {showStats && (
-            <p className="mt-0.5 font-mono text-[11px] text-muted" title={INTERESTING_DEFINITION}>
-              {auditionStats(role)}
-            </p>
-          )}
         </footer>
       )}
 
-      {arranging && canEdit && (
+      {arranging && (
         <div className="mt-2.5 flex items-center justify-between gap-2 px-1">
           <button
             type="button"
@@ -252,18 +289,18 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
 
 function EmptySlot({
   role,
-  canEdit,
   showStats,
   disabled,
   presentation,
   onChoose,
+  onCounter,
 }: {
   role: WallRole
-  canEdit: boolean
   showStats: boolean
   disabled: boolean
   presentation?: boolean
   onChoose: () => void
+  onCounter: (status: CounterStatus) => void
 }) {
   const none = role.auditions === 0
   return (
@@ -275,37 +312,24 @@ function EmptySlot({
     >
       {presentation ? (
         <span className="tech-label">To be cast</span>
-      ) : none ? (
-        <>
-          <Clapperboard className="h-5 w-5 text-muted/60" aria-hidden />
-          <div>
-            <p className="text-[13px] font-semibold text-ink">No auditions yet</p>
-            <p className="mt-0.5 font-mono text-[11px] text-muted">0 auditions</p>
-          </div>
-          <button
-            type="button"
-            onClick={onChoose}
-            disabled={disabled}
-            className="text-[12.5px] font-semibold text-link hover:underline disabled:opacity-40"
-          >
-            Open the casting
-          </button>
-        </>
       ) : (
         <>
+          {none && <Clapperboard className="h-5 w-5 text-muted/60" aria-hidden />}
+          {none && <p className="text-[13px] font-semibold text-ink">No auditions yet</p>}
           <button
             type="button"
             onClick={onChoose}
             disabled={disabled}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-btn bg-ink px-4 text-[13.5px] font-semibold text-white shadow-sm transition-all hover:bg-ink/90 active:scale-[0.98] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/25 focus-visible:ring-offset-2"
+            className={cn(
+              'inline-flex items-center justify-center gap-2 font-semibold transition-all disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/25 focus-visible:ring-offset-2',
+              none
+                ? 'text-[12.5px] text-link hover:underline'
+                : 'h-10 rounded-btn bg-ink px-4 text-[13.5px] text-white shadow-sm hover:bg-ink/90 active:scale-[0.98]',
+            )}
           >
-            {canEdit ? 'Choose an Actor' : 'View auditions'}
+            {none ? 'Open the casting' : 'Choose talent'}
           </button>
-          {showStats && (
-            <p className="font-mono text-[11px] leading-snug text-muted" title={INTERESTING_DEFINITION}>
-              {auditionStats(role)}
-            </p>
-          )}
+          {showStats && !none && <Counters role={role} onCounter={onCounter} disabled={disabled} />}
         </>
       )}
     </div>

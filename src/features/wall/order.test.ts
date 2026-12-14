@@ -27,7 +27,7 @@ function role(name: string, patch: Partial<WallRoleViewRow> = {}): WallRoleViewR
     role_status: 'open',
     created_at: '2026-10-01T00:00:00Z',
     auditions: 0,
-    interesting: 0,
+    shortlisted: 0, callbacks: 0,
     application_id: null,
     selected_by: null,
     selected_at: null,

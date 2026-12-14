@@ -363,6 +363,7 @@ export type RoleRow = {
 /** La sélection active d'un rôle sur le mur (une par rôle). */
 export type WallSelectionRow = {
   role_id: string
+  owner_id: string
   project_id: string
   application_id: string
   selected_by: string | null
@@ -374,12 +375,42 @@ export type WallSelectionHistoryRow = {
   id: number
   role_id: string
   project_id: string
+  /** My simulation : à qui appartient ce mur. */
+  owner_id: string | null
+  /** Scenario partagé. */
+  scenario_id: string | null
   previous_application_id: string | null
   new_application_id: string | null
   previous_name: string | null
   new_name: string | null
   changed_by: string | null
   changed_at: string
+}
+
+/** The Wall, « Share as scenario » : un mur nommé, partagé avec l'équipe. */
+export type WallScenarioRow = {
+  id: string
+  project_id: string
+  name: string
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Qui est posé sur une carte, dans My simulation (`owner_id`) ou un Scenario (`scenario_id`). */
+export type WallPlacementRow = {
+  project_id: string
+  role_id: string
+  owner_id: string | null
+  scenario_id: string | null
+  application_id: string
+  selected_by: string | null
+  selected_at: string
+  talent_id: string
+  application_status: ApplicationStatus
+  actor_name: string
+  self_tape_id: string | null
+  duration_s: number | null
 }
 
 /** Image tirée d'une self-tape, rangée dans le bucket privé `tape-stills`. */
@@ -409,7 +440,8 @@ export type WallRoleViewRow = {
   role_status: RoleStatus
   created_at: string
   auditions: number
-  interesting: number
+  shortlisted: number
+  callbacks: number
   application_id: string | null
   selected_by: string | null
   selected_at: string | null
@@ -1030,6 +1062,7 @@ export type Database = {
       brief_extractions: Writable<BriefExtractionRow, 'org_id' | 'target' | 'video_url'>
       wall_selections: Writable<WallSelectionRow, 'role_id' | 'project_id' | 'application_id'>
       wall_selection_history: Writable<WallSelectionHistoryRow, 'role_id' | 'project_id'>
+      wall_scenarios: Writable<WallScenarioRow, 'project_id' | 'name'>
       tape_stills: Writable<TapeStillRow, 'self_tape_id' | 'org_id' | 'path'>
     }
     Views: {
@@ -1042,6 +1075,7 @@ export type Database = {
       v_talent_memory: ReadOnly<TalentMemoryViewRow>
       v_production_memory: ReadOnly<ProductionMemoryViewRow>
       v_wall_roles: ReadOnly<WallRoleViewRow>
+      v_wall_placements: ReadOnly<WallPlacementRow>
     }
     Functions: {
       accept_organization_invite: {
@@ -1120,6 +1154,14 @@ export type Database = {
       set_wall_selection: {
         Args: { p_role: string; p_application: string | null }
         Returns: void
+      }
+      set_scenario_slot: {
+        Args: { p_scenario: string; p_role: string; p_application: string | null }
+        Returns: void
+      }
+      share_wall_scenario: {
+        Args: { p_project: string; p_name: string }
+        Returns: string
       }
       set_wall_order: {
         Args: { p_project: string; p_order: string[] | null }

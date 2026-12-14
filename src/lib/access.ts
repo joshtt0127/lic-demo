@@ -204,6 +204,11 @@ export function canRate(access: ProjectAccess | null | undefined): boolean {
   return access?.role === 'decider' || access?.role === 'reviewer'
 }
 
+/** The Wall: simulate and share scenarios (everyone on the team except Viewers). */
+export function canSimulate(access: ProjectAccess | null | undefined): boolean {
+  return Boolean(access && (access.isAdmin || access.role === 'decider' || access.role === 'reviewer'))
+}
+
 /** May make this decision (the button is hidden otherwise). */
 export function canDecide(access: ProjectAccess | null | undefined, decision: Decision): boolean {
   if (!access?.role || access.role === 'viewer') return false

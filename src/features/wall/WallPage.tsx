@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Download, Expand, LayoutGrid, Minimize2, MoveHorizontal, RotateCcw } from 'lucide-react'
-import { Button, FormError } from '@/components/ui'
+import { ArrowLeft, Download, Expand, FlaskConical, LayoutGrid, Minimize2, MoveHorizontal, RotateCcw, Share2, Trash2 } from 'lucide-react'
+import { Button, FormError, Input } from '@/components/ui'
+import { EditModal, Field } from '@/components/EditModal'
 import { Skeleton } from '@/components/Skeleton'
 import { EmptyState } from '@/components/EmptyState'
 import { PosterImage } from '@/components/PosterImage'
 import { useToast } from '@/components/Toast'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCurrentOrganization } from '@/features/organizations/queries'
 import { useStudioMutations } from '@/features/studio/queries'
-import { can } from '@/lib/access'
+import { canDecide as mayDecide, canEditProject, canSimulate } from '@/lib/access'
+import { useProjectAccess } from '@/features/projects/access'
+import { listTalentContacts } from '@/data/repositories/projectTeam'
 import { errorMessage } from '@/lib/supabase'
+import { APPLICATION_STATUS_LABEL } from '@/lib/format'
 import { cn } from '@/lib/cn'
-import type { WallCandidate } from '@/data/repositories/wall'
+import type { WallBoard, WallCandidate } from '@/data/repositories/wall'
+import { downloadBlob } from './render'
 import { AuditionPreview, type PreviewTarget } from './AuditionPreview'
 import { ExportDialog, type ExportSource } from './ExportDialog'
 import {
@@ -27,14 +31,28 @@ import {
   type WallCategory,
   type WallRole,
 } from './order'
-import { useWallMutations, useWallProject, useWallRoles, wallKeys } from './queries'
-import { auditionStats, RoleCard } from './RoleCard'
+import {
+  boardKey,
+  parseBoard,
+  useWallMutations,
+  useWallPlacements,
+  useWallProject,
+  useWallRoles,
+  useWallScenarios,
+  wallKeys,
+} from './queries'
+import { auditionStats, RoleCard, type CounterStatus } from './RoleCard'
 import { SelectionMenu } from './SelectionMenu'
 import { useTapeStills } from './stills'
 import { useQueryClient } from '@tanstack/react-query'
 
 /**
- * The Wall — le mur de casting d'un projet.
+ * The Wall — le mur de casting d'un projet (User Flow Production, S‑19).
+ *
+ * Trois vues : **Live** (tout le monde, seuls les Cast), **My simulation**
+ * (moi seul) et **Scenarios** (partagés, nommés). Une simulation porte le
+ * bandeau « Simulation » et des cartes en pointillés, à l'écran, en
+ * présentation et à l'export, et ne change jamais un statut.
  *
  * Une carte par rôle, dans l'ordre d'importance que la production a écrit, un
  * comédien retenu par carte, et tout le projet sous les yeux. Le mur se lit
@@ -52,17 +70,27 @@ export function WallPage() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const { profile } = useAuth()
-  const { organization } = useCurrentOrganization(profile?.id)
   const project = useWallProject(projectId)
   const roles = useWallRoles(projectId)
-  const { select, arrange } = useWallMutations(projectId)
-  const studio = useStudioMutations(organization?.id, profile?.id)
-
-  const canEdit = can(organization?.role, 'wall:select')
-  const canDecide = can(organization?.role, 'candidate:decide')
-  const canExport = can(organization?.role, 'wall:export')
-
+  const access = useProjectAccess(projectId).data
   const [params, setParams] = useSearchParams()
+  const canEdit = canSimulate(access)
+  const requestedBoard = parseBoard(params.get('board'))
+  // A Viewer sees Live and Scenarios only.
+  const board: WallBoard = requestedBoard.kind === 'mine' && access && !canEdit ? { kind: 'live' } : requestedBoard
+  const simulation = board.kind !== 'live'
+  const placements = useWallPlacements(projectId, board)
+  const scenarios = useWallScenarios(projectId)
+  const scenario = board.kind === 'scenario' ? scenarios.data?.find((row) => row.id === board.id) : undefined
+  const { select, arrange, share, removeScenario } = useWallMutations(projectId, board)
+  const studio = useStudioMutations(project.data?.org_id, profile?.id)
+
+  // Arrange: Project Admin or Decider. Confirm casting: a Decider allowed to cast.
+  const canArrange = canEditProject(access)
+  const canDecide = mayDecide(access, 'cast')
+  const [sharing, setSharing] = useState(false)
+  const [scenarioName, setScenarioName] = useState('')
+
   const [menu, setMenu] = useState<{ roleId: string; anchor: HTMLElement } | null>(null)
   const [preview, setPreview] = useState<PreviewTarget | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -73,7 +101,26 @@ export function WallPage() {
   const [error, setError] = useState<string | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
 
-  const all = useMemo(() => roles.data ?? [], [roles.data])
+  // Live: the Cast talent of each role (the view). A simulation: who is placed on it.
+  const all = useMemo<WallRole[]>(() => {
+    const live = roles.data ?? []
+    if (!simulation) return live
+    const byRole = new Map((placements.data ?? []).map((row) => [row.role_id, row]))
+    return live.map((role) => {
+      const placed = byRole.get(role.role_id)
+      return {
+        ...role,
+        application_id: placed?.application_id ?? null,
+        actor_name: placed?.actor_name ?? null,
+        talent_id: placed?.talent_id ?? null,
+        self_tape_id: placed?.self_tape_id ?? null,
+        duration_s: placed?.duration_s ?? null,
+        application_status: placed?.application_status ?? null,
+        selected_by: placed?.selected_by ?? null,
+        selected_at: placed?.selected_at ?? null,
+      }
+    })
+  }, [roles.data, placements.data, simulation])
   const tabs = useMemo(() => categoryTabs(all), [all])
   const requested = (params.get('view') ?? 'all') as WallCategory
   const category: WallCategory = tabs.some((tab) => tab.key === requested) ? requested : 'all'
@@ -169,13 +216,14 @@ export function WallPage() {
   async function confirmCasting(role: WallRole) {
     if (!role.application_id) return
     const ok = window.confirm(
-      `Confirm ${role.actor_name} as ${role.name}?\n\nThis sets the audition to Cast — a final casting decision, visible to the actor. Wall selections alone never do this.`,
+      `Confirm ${role.actor_name} as ${role.name}?\n\nThis sets the audition to Cast, visible to the talent, and puts it on Live. A simulation alone never does this.`,
     )
     if (!ok) return
     setError(null)
     try {
       await studio.setApplicationStatus.mutateAsync({ applicationId: role.application_id, status: 'cast' })
       await queryClient.invalidateQueries({ queryKey: wallKeys.roles(projectId) })
+      await queryClient.invalidateQueries({ queryKey: ['wall-placements', projectId] })
       setMenu(null)
       toast(`${role.actor_name} confirmed as ${role.name}`)
     } catch (confirmError) {
@@ -183,14 +231,54 @@ export function WallPage() {
     }
   }
 
+  /** The Casting Room filtered on the role (and on a status, from a counter). */
+  function openCastingRoom(role: WallRole, status: CounterStatus = null) {
+    const query = new URLSearchParams({ role: role.role_id, wall: projectId ?? '' })
+    if (status) query.set('status', status)
+    if (simulation) query.set('board', boardKey(board))
+    navigate(`/studio/casting/${role.casting_call_id}/review?${query.toString()}`, { state: { fromWall: true } })
+  }
+
   function chooseActor(role: WallRole) {
     if (role.auditions === 0) {
       navigate(`/studio/casting/${role.casting_call_id}`)
       return
     }
-    navigate(`/studio/casting/${role.casting_call_id}/review?role=${role.role_id}&wall=${projectId}`, {
-      state: { fromWall: true },
-    })
+    openCastingRoom(role)
+  }
+
+  function setBoard(next: WallBoard) {
+    setMenu(null)
+    setPreview(null)
+    const nextParams = new URLSearchParams(params)
+    if (next.kind === 'live') nextParams.delete('board')
+    else nextParams.set('board', boardKey(next))
+    setParams(nextParams, { replace: true })
+  }
+
+  async function shareScenario() {
+    const name = scenarioName.trim()
+    if (!name) return
+    try {
+      const id = await share.mutateAsync(name)
+      setSharing(false)
+      setScenarioName('')
+      toast(`« ${name} » shared with the team`)
+      setBoard({ kind: 'scenario', id })
+    } catch (shareError) {
+      setError(errorMessage(shareError, 'The scenario could not be shared'))
+    }
+  }
+
+  async function deleteScenario() {
+    if (!scenario || !window.confirm(`Delete the scenario « ${scenario.name} »? Statuses are not affected.`)) return
+    try {
+      await removeScenario.mutateAsync(scenario.id)
+      toast(`« ${scenario.name} » deleted`)
+      setBoard({ kind: 'live' })
+    } catch (deleteError) {
+      setError(errorMessage(deleteError, 'The scenario could not be deleted'))
+    }
   }
 
   // ── Arrangement ──
@@ -239,6 +327,9 @@ export function WallPage() {
     setDropTarget(null)
   }
 
+  const simulationLabel =
+    board.kind === 'mine' ? 'My simulation' : board.kind === 'scenario' ? `Scenario: ${scenario?.name ?? ''}` : null
+
   // ── Export ──
   const exportSource = useMemo<ExportSource | null>(() => {
     if (!project.data) return null
@@ -255,9 +346,27 @@ export function WallPage() {
     }
     const label = (list: WallRole[]) => {
       const { selected, total } = castingProgress(list)
-      return `${selected} of ${total} role${total === 1 ? '' : 's'} selected`
+      return `${selected} of ${total} role${total === 1 ? '' : 's'} ${simulation ? 'filled' : 'cast'}`
     }
     return {
+      onCsv: async () => {
+        const placed = ordered.filter((role) => role.application_id && role.talent_id)
+        const contacts = await listTalentContacts(placed.map((role) => role.talent_id as string))
+        const cell = (value: string) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)
+        const lines = [
+          ['Role', 'Type', 'Talent', 'Status', 'Contact'],
+          ...ordered.map((role) => [
+            role.name,
+            categoryLabel(role.role_type),
+            role.actor_name ?? '',
+            role.application_status ? APPLICATION_STATUS_LABEL[role.application_status] : 'Open',
+            role.talent_id ? (contacts[role.talent_id] ?? '') : '',
+          ]),
+        ]
+        const csv = lines.map((line) => line.map(cell).join(',')).join('\n')
+        const view = board.kind === 'live' ? 'live' : board.kind === 'mine' ? 'my-simulation' : 'scenario'
+        downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${p.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-the-wall-${view}.csv`)
+      },
       document: {
         title: p.title,
         subtitle: [p.production_type, p.genre].filter(Boolean).join(' · ') || p.subtitle,
@@ -269,6 +378,7 @@ export function WallPage() {
           p.casting_director_name ? `Casting by ${p.casting_director_name}` : null,
         ].filter((value): value is string => Boolean(value)),
         exportedAt: new Date(),
+        simulation: simulationLabel,
       },
       all: { cards: ordered.map(toCard), progressLabel: label(ordered) },
       current:
@@ -276,10 +386,10 @@ export function WallPage() {
           ? null
           : { cards: visible.map(toCard), progressLabel: label(visible), label: categoryLabel(category) },
     }
-  }, [project.data, ordered, visible, category, stills])
+  }, [project.data, ordered, visible, category, stills, simulation, simulationLabel, board])
 
   // ── États ──
-  if (project.isLoading || roles.isLoading) {
+  if (project.isLoading || roles.isLoading || (simulation && placements.isLoading)) {
     return (
       <div className="flex flex-col gap-6">
         <div className="flex items-end gap-4">
@@ -314,6 +424,11 @@ export function WallPage() {
   const menuRole = menu ? roleById.get(menu.roleId) : undefined
   const meta = [p.production_type, p.genre, p.director_name ? `Directed by ${p.director_name}` : null].filter(Boolean)
   const customOrder = isCustomOrder(all, draft ?? p.wall_order)
+  const progressWord = simulation ? 'filled' : 'cast'
+  const views: { board: WallBoard; label: string }[] = [
+    { board: { kind: 'live' }, label: 'Live' },
+    ...(canEdit ? [{ board: { kind: 'mine' } as WallBoard, label: 'My simulation' }] : []),
+  ]
 
   const grid = (
     <div
@@ -331,7 +446,8 @@ export function WallPage() {
           position={ordered.indexOf(role) + 1}
           still={role.self_tape_id ? stills[role.self_tape_id] : undefined}
           showStats={!presenting}
-          canEdit={canEdit}
+          simulation={simulation}
+          onCounter={(status) => openCastingRoom(role, status)}
           arranging={arranging}
           presentation={presenting}
           isFirst={index === 0}
@@ -426,9 +542,9 @@ export function WallPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          {all.length > 0 && <Progress selected={progress.selected} total={progress.total} confirmed={progress.confirmed} />}
+          {all.length > 0 && <Progress selected={progress.selected} total={progress.total} word={progressWord} />}
           <div className="flex items-center gap-2">
-            {canEdit && all.length > 1 && !arranging && (
+            {canArrange && all.length > 1 && !arranging && (
               <Button variant="ghost" size="sm" icon={<MoveHorizontal className="h-4 w-4" />} onClick={startArranging}>
                 Arrange
               </Button>
@@ -438,7 +554,7 @@ export function WallPage() {
                 Present
               </Button>
             )}
-            {canExport && all.length > 0 && (
+            {all.length > 0 && (
               <Button variant="secondary" size="sm" icon={<Download className="h-4 w-4" />} onClick={() => setExporting(true)}>
                 Export
               </Button>
@@ -446,6 +562,79 @@ export function WallPage() {
           </div>
         </div>
       </header>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label="Wall view" className="inline-flex gap-1 rounded-btn bg-[#EEECE6] p-1">
+          {views.map((view) => {
+            const active = boardKey(view.board) === boardKey(board)
+            return (
+              <button
+                key={view.label}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setBoard(view.board)}
+                className={cn(
+                  'inline-flex h-9 items-center rounded-inner px-3.5 text-[13.5px] font-semibold transition-colors',
+                  active ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink',
+                )}
+              >
+                {view.label}
+              </button>
+            )
+          })}
+          <label className="relative inline-flex items-center">
+            <span className="sr-only">Scenarios</span>
+            <select
+              value={board.kind === 'scenario' ? board.id : ''}
+              onChange={(event) => event.target.value && setBoard({ kind: 'scenario', id: event.target.value })}
+              className={cn(
+                'h-9 cursor-pointer appearance-none rounded-inner bg-transparent pl-3.5 pr-8 text-[13.5px] font-semibold outline-none',
+                board.kind === 'scenario' ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink',
+              )}
+            >
+              <option value="" disabled>
+                Scenarios{scenarios.data ? ` (${scenarios.data.length})` : ''}
+              </option>
+              {(scenarios.data ?? []).map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+            <span aria-hidden className="pointer-events-none absolute right-3 text-[10px] text-muted">▼</span>
+          </label>
+        </div>
+        {board.kind === 'mine' && canEdit && (
+          <Button variant="secondary" size="sm" icon={<Share2 className="h-4 w-4" />} onClick={() => setSharing(true)}>
+            Share as scenario
+          </Button>
+        )}
+        {board.kind === 'scenario' && scenario && (scenario.created_by === profile?.id || access?.isAdmin) && (
+          <Button variant="ghost" size="sm" icon={<Trash2 className="h-4 w-4" />} onClick={deleteScenario}>
+            Delete scenario
+          </Button>
+        )}
+      </div>
+
+      {simulation && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[18px] border-[1.5px] border-dashed border-ink/30 bg-cream/60 px-4 py-2.5 text-[13px]"
+        >
+          <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-[0.08em] text-ink">
+            <FlaskConical className="h-4 w-4" aria-hidden /> Simulation
+          </span>
+          <span className="text-ink">
+            {board.kind === 'mine'
+              ? 'My simulation: only you see it.'
+              : scenario
+                ? `Scenario « ${scenario.name} », shared by ${scenario.author ? [scenario.author.first_name, scenario.author.last_name].filter(Boolean).join(' ') : 'a teammate'}.`
+                : 'This scenario is not available.'}
+          </span>
+          <span className="text-muted">A simulation never changes a status. Only Cast talents reach Live.</span>
+        </div>
+      )}
 
       {categoryNav}
 
@@ -492,7 +681,7 @@ export function WallPage() {
         grid
       )}
 
-      {!arranging && canEdit && customOrder && (
+      {!arranging && canArrange && customOrder && (
         <p className="text-[12.5px] text-muted">
           Arranged by your team.{' '}
           <button
@@ -526,6 +715,9 @@ export function WallPage() {
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-label text-white/55">
                     The Wall · {categoryLabel(category)}
+                    {simulationLabel && (
+                      <span className="ml-2 rounded-full bg-gold px-2 py-0.5 text-ink">Simulation · {simulationLabel}</span>
+                    )}
                   </p>
                   <h1 className="truncate font-display text-[clamp(1.8rem,3.4vw,3.2rem)] font-extrabold leading-tight tracking-[-0.03em]">
                     {p.title}
@@ -533,9 +725,6 @@ export function WallPage() {
                 </div>
               </div>
               <div className="flex items-center gap-4">
-                <span className="text-[13px] font-semibold text-white/70">
-                  {progress.selected} of {progress.total} roles selected
-                </span>
                 <button
                   type="button"
                   onClick={() => setPresenting(false)}
@@ -554,6 +743,7 @@ export function WallPage() {
       {menu && menuRole && (
         <SelectionMenu
           role={menuRole}
+          board={board}
           anchor={menu.anchor}
           orgId={p.org_id}
           profileId={profile?.id}
@@ -565,11 +755,7 @@ export function WallPage() {
           onPlace={(candidate) => place(menuRole, candidate)}
           onClear={() => clear(menuRole)}
           onConfirm={() => confirmCasting(menuRole)}
-          onOpenQueue={() =>
-            navigate(`/studio/casting/${menuRole.casting_call_id}/review?role=${menuRole.role_id}&wall=${projectId}`, {
-              state: { fromWall: true },
-            })
-          }
+          onOpenQueue={() => openCastingRoom(menuRole)}
         />
       )}
 
@@ -577,7 +763,7 @@ export function WallPage() {
         <AuditionPreview
           target={preview}
           isOnWall={roleById.get(preview.roleId)?.application_id === preview.applicationId}
-          canPlace={canEdit}
+          canPlace={canEdit && simulation}
           busy={select.isPending}
           onClose={() => setPreview(null)}
           onPlace={async () => {
@@ -594,21 +780,53 @@ export function WallPage() {
       )}
 
       {exporting && exportSource && <ExportDialog source={exportSource} onClose={() => setExporting(false)} />}
+
+      {sharing && (
+        <EditModal open title="Share as scenario" onClose={() => setSharing(false)}>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void shareScenario()
+            }}
+          >
+            <p className="text-[13px] text-muted">
+              Your simulation, copied under a name the whole team sees. Everyone except Viewers can work on it.
+            </p>
+            <Field label="Scenario name">
+              <Input
+                autoFocus
+                maxLength={80}
+                value={scenarioName}
+                onChange={(event) => setScenarioName(event.target.value)}
+                placeholder="Bold choices"
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setSharing(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!scenarioName.trim() || share.isPending}>
+                Share
+              </Button>
+            </div>
+          </form>
+        </EditModal>
+      )}
     </div>
   )
 }
 
-/** « 5 of 8 roles selected » — une sélection n'est pas un casting confirmé. */
-function Progress({ selected, total, confirmed }: { selected: number; total: number; confirmed: number }) {
+/** « 3 of 8 roles cast » (Live) or « 5 of 8 roles filled » (a simulation). */
+function Progress({ selected, total, word }: { selected: number; total: number; word: 'cast' | 'filled' }) {
   const ratio = total === 0 ? 0 : selected / total
   return (
-    <div className="flex min-w-[180px] flex-col gap-1.5" aria-label={`${selected} of ${total} roles selected`}>
+    <div className="flex min-w-[180px] flex-col gap-1.5" aria-label={`${selected} of ${total} roles ${word}`}>
       <p className="text-[13px] text-muted">
         <span className="font-semibold text-ink">
           {selected} of {total}
         </span>{' '}
-        roles selected
-        {confirmed > 0 && <span> · {confirmed} confirmed</span>}
+        roles {word}
       </p>
       <div className="h-1 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={selected}>
         <div className="h-full rounded-full bg-ink transition-[width] duration-500" style={{ width: `${ratio * 100}%` }} />
