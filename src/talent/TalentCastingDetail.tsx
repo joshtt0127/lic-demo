@@ -73,7 +73,7 @@ export function TalentCastingDetail({ readOnly }: { readOnly?: boolean } = {}) {
   const applications = useMyApplications(profileId)
   const saved = useSavedCastings(profileId)
   const saveCasting = useSaveCasting(profileId)
-  // Video Casting Breakdown™ : seulement les briefs que ce compte a le droit
+  // Video Casting Breakdown : seulement les briefs que ce compte a le droit
   // de voir (la règle est en base — un visiteur ne reçoit que les publics).
   const briefs = useProjectBriefs(casting.data?.project?.id)
   const projectBrief = (briefs.data ?? []).find((brief) => brief.role_id === null) ?? null
@@ -261,7 +261,7 @@ export function TalentCastingDetail({ readOnly }: { readOnly?: boolean } = {}) {
         </section>
       </div>
 
-      {/* ── Project Brief Video™ : à voir avant tout le reste ── */}
+      {/* ── Project Brief Video : à voir avant tout le reste ── */}
       {projectBrief && (
         <section className="flex flex-col gap-4">
           <SectionTitle eyebrow={t('casting.watchFirst')} title={t('brief.project.cardTitle')} hint={t('casting.watchFirstHint')} />

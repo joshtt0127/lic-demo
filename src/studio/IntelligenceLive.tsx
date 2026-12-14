@@ -15,7 +15,7 @@ import type { CastingOverview } from '@/features/studio/queries'
 import { IntelligenceLivePanel } from '@/studio/IntelligenceLivePanel'
 
 /**
- * Intelligence Live™ — le capot vitré, en version compacte.
+ * Intelligence Live — le capot vitré, en version compacte.
  *
  * Trois couches actives et pas une de plus, alignées sur la causalité que le
  * brief pose comme colonne vertébrale : **signal → raisonnement → feed**. Une

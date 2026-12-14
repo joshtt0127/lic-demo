@@ -5,7 +5,7 @@ import { listTapeStills, saveTapeStill, signSelfTapes, type TapeStill } from '@/
 /**
  * L'image d'une audition.
  *
- * The Wall™ montre une performance, pas une photo de profil : l'image d'une
+ * The Wall montre une performance, pas une photo de profil : l'image d'une
  * carte est tirée de la self-tape elle-même. Elle est produite une seule fois,
  * dans le navigateur du premier membre de l'équipe qui en a besoin (la vidéo
  * ne transite par aucun serveur), puis rangée dans le bucket privé

@@ -295,7 +295,7 @@ export type RoleInput = {
   name: string
   description?: string | null
   roleType?: RoleTypeDb
-  /** Groupe propre à la production, lu par The Wall™ (« La famille Parc »). */
+  /** Groupe propre à la production, lu par The Wall (« La famille Parc »). */
   roleGroup?: string | null
   genderPref?: string | null
   playingAgeMin?: number | null

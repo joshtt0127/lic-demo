@@ -1,77 +1,50 @@
-import { forwardRef, useRef, useState } from 'react'
-import { Check, ChevronDown, Film, Play, Sparkles, ThumbsDown, Star } from 'lucide-react'
-import { Avatar, Tag } from '@/components/ui'
-import { orderedSignals } from '@/features/intelligence/reasons'
-import { SignalCard } from '@/features/intelligence/SignalCard'
-import { APPLICATION_STATUS_LABEL, APPLICATION_STATUS_TONE, relativeTime } from '@/lib/format'
+import { forwardRef, useRef } from 'react'
+import { Check, Film, Play, Sparkles } from 'lucide-react'
+import { Avatar } from '@/components/ui'
+import { relativeTime } from '@/lib/format'
 import { cn } from '@/lib/cn'
-import type { ReviewLabelRow, ReviewVote } from '@/types/database'
+import type { ReviewLabelRow } from '@/types/database'
+import { CommentBubble, StatusViews, TeamInitials, type TeamRating } from './AuditionMeta'
 import { LabelChips } from './LabelPicker'
 import { formatSeconds } from './ReviewCard'
-import { isDecided, type QueueItem, type ReviewState } from './sort'
+import { isDecided, type QueueItem } from './sort'
 import type { QueueTape } from './queries'
 
-const VOTE_LABEL: Record<ReviewVote, string> = { good: 'Good match', maybe: 'Maybe', no: 'No go' }
-const VOTE_TONE: Record<ReviewVote, string> = {
-  good: 'bg-signal-good-bg text-signal-good',
-  maybe: 'bg-cream text-ink',
-  no: 'bg-signal-no/10 text-signal-no',
-}
-
-function StatePill({ item, state }: { item: QueueItem; state: ReviewState }) {
-  if (isDecided(item.status)) return <Tag tone={APPLICATION_STATUS_TONE[item.status]}>{APPLICATION_STATUS_LABEL[item.status]}</Tag>
-  if (state === 'waiting') return <span className="rounded-full bg-cream px-2 py-0.5 text-[11px] font-bold text-ink">Waiting</span>
-  if (state === 'seen') return <span className="rounded-full bg-line px-2 py-0.5 text-[11px] font-semibold text-ink/70">Seen</span>
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-link/25 bg-link/5 px-2 py-0.5 text-[11px] font-bold text-link">
-      <span className="h-1.5 w-1.5 rounded-full bg-link" />
-      Unseen
-    </span>
-  )
-}
-
 /**
- * List View — la vue par défaut de l'Audition Review Queue™.
- *
- * Pas une ligne de tableur : la tape d'abord (vignette, durée, lecture), puis
- * l'identité, le contexte, l'avancement, l'avis de l'équipe, le signal du feed
- * et les gestes courants — sans ouvrir l'audition.
+ * The Casting Room, List view (Production Spec, S‑14): thumbnail (duration,
+ * « First time »), character + talent name, status + views, team rating
+ * initials (hidden in Solo), comment bubble, one button « Watch ».
+ * No status control: a status only moves in the player or on the Board.
  */
 export const ReviewRow = forwardRef<
   HTMLDivElement,
   {
     item: QueueItem
     tape: QueueTape | undefined
-    state: ReviewState
-    myVote: ReviewVote | undefined
     selected: boolean
     selectable: boolean
     active: boolean
-    showRole: boolean
-    showWhy: boolean
     labels: ReviewLabelRow[]
+    /** Null in Solo: ratings and assignment are hidden. */
+    ratings: TeamRating[] | null
     assignee: { name: string; avatar: string | undefined; isMe: boolean } | null
-    /** Shortlist / Pass en un clic, pour les rôles qui décident. */
-    decide: { busy: boolean; onShortlist: () => void; onPass: () => void } | null
+    views: number
+    comments: number
     onToggle: () => void
     onOpen: () => void
+    onComments: () => void
     onFocusRow: () => void
   }
 >(function ReviewRow(
-  { item, tape, state, myVote, selected, selectable, active, showRole, showWhy, labels, assignee, decide, onToggle, onOpen, onFocusRow },
+  { item, tape, selected, selectable, active, labels, ratings, assignee, views, comments, onToggle, onOpen, onComments, onFocusRow },
   ref,
 ) {
   const videoRef = useRef<HTMLVideoElement>(null)
-  const [whyOpen, setWhyOpen] = useState(false)
-  const [confirmPass, setConfirmPass] = useState(false)
   const decided = isDecided(item.status)
-  const reasons = item.feed?.reasons ?? []
-  const firstTime = reasons.some((reason) => reason.code === 'new_to_you')
-  const signals = orderedSignals(reasons, item.feed?.band)
+  const firstTime = (item.feed?.reasons ?? []).some((reason) => reason.code === 'new_to_you')
   const duration = formatSeconds(tape?.durationSeconds)
   const age =
     item.playing_age_min != null && item.playing_age_max != null ? `${item.playing_age_min}–${item.playing_age_max}` : null
-  const votes = item.good_count + item.maybe_count + item.no_count
 
   // Survol : aperçu muet, comme dans un banc de montage.
   const preview = (play: boolean) => {
@@ -162,13 +135,14 @@ export const ReviewRow = forwardRef<
           )}
           {firstTime && (
             <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-gold px-1.5 py-px text-[10px] font-bold text-ink">
-              <Sparkles className="h-2.5 w-2.5" /> New
+              <Sparkles className="h-2.5 w-2.5" /> First time
             </span>
           )}
         </button>
 
-        {/* identité + contexte */}
+        {/* character + talent, status + views, team */}
         <div className="min-w-0 flex-1">
+          <p className="truncate text-[12px] font-semibold uppercase tracking-label text-muted">{item.role_name}</p>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <button
               type="button"
@@ -180,26 +154,14 @@ export const ReviewRow = forwardRef<
             >
               {item.name}
             </button>
-            <StatePill item={item} state={state} />
+            <StatusViews status={item.status} views={views} />
           </div>
           <p className="mt-0.5 truncate text-[12.5px] text-muted">
-            {[showRole ? item.role_name : null, item.city, age, item.submitted_at ? relativeTime(item.submitted_at) : null]
-              .filter(Boolean)
-              .join(' · ')}
+            {[item.city, age, item.submitted_at ? relativeTime(item.submitted_at) : null].filter(Boolean).join(' · ')}
           </p>
-
-          {/* équipe, étiquettes, attribution — sur une ligne */}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-            {votes === 0 ? (
-              <span className="text-muted">No team vote yet</span>
-            ) : (
-              <>
-                {item.good_count > 0 && <span className="rounded-full bg-signal-good-bg px-2 py-0.5 font-semibold text-signal-good">{item.good_count} good</span>}
-                {item.maybe_count > 0 && <span className="rounded-full bg-cream px-2 py-0.5 font-semibold text-ink">{item.maybe_count} maybe</span>}
-                {item.no_count > 0 && <span className="rounded-full bg-signal-no/10 px-2 py-0.5 font-semibold text-signal-no">{item.no_count} no go</span>}
-              </>
-            )}
-            {myVote && <span className={cn('rounded-full px-2 py-0.5 font-semibold', VOTE_TONE[myVote])}>You: {VOTE_LABEL[myVote]}</span>}
+            {ratings && <TeamInitials ratings={ratings} />}
+            <CommentBubble count={comments} onOpen={onComments} />
             <LabelChips labels={labels} max={2} />
             {assignee && (
               <span className="inline-flex items-center gap-1 text-muted">
@@ -208,90 +170,10 @@ export const ReviewRow = forwardRef<
               </span>
             )}
           </div>
-
-          {/* mobile : le signal passe sous la ligne */}
-          {showWhy && signals.length > 0 && (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                setWhyOpen((open) => !open)
-              }}
-              aria-expanded={whyOpen}
-              className="mt-1.5 flex max-w-full items-center gap-1.5 text-left text-[12px] font-semibold text-link lg:hidden"
-            >
-              <Sparkles className="h-3 w-3 shrink-0" />
-              <span className="truncate">{signals[0].title}</span>
-              <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 transition-transform', whyOpen && 'rotate-180')} />
-            </button>
-          )}
         </div>
 
-        {/* signal du feed — grand écran */}
-        {showWhy && (
-          <div className="hidden w-[260px] shrink-0 xl:w-[300px] lg:block">
-            {signals.length > 0 ? (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setWhyOpen((open) => !open)
-                }}
-                aria-expanded={whyOpen}
-                className="w-full rounded-[12px] px-2.5 py-1.5 text-left transition-colors hover:bg-paper"
-              >
-                <SignalCard signal={signals[0]} compact />
-                <span className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink/60">
-                  Why this audition?{signals.length > 1 ? ` · ${signals.length} signals` : ''}
-                  <ChevronDown className={cn('h-3 w-3 transition-transform', whyOpen && 'rotate-180')} />
-                </span>
-              </button>
-            ) : (
-              <span className="px-2.5 text-[12px] text-muted">No specific signal</span>
-            )}
-          </div>
-        )}
-
         {/* gestes courants */}
-        <div className="hidden shrink-0 items-center justify-end gap-1.5 sm:flex md:w-[236px]" onClick={(event) => event.stopPropagation()}>
-          {decide && !decided && (
-            <>
-              <button
-                type="button"
-                disabled={decide.busy}
-                onClick={decide.onShortlist}
-                title="Shortlist (S)"
-                className="inline-flex h-8 items-center gap-1 rounded-full border border-line bg-card px-2.5 text-[12px] font-semibold text-ink transition-colors hover:border-signal-good hover:bg-signal-good-bg hover:text-signal-good disabled:opacity-50"
-              >
-                <Star className="h-3.5 w-3.5" /> Shortlist
-              </button>
-              {confirmPass ? (
-                <button
-                  type="button"
-                  disabled={decide.busy}
-                  onClick={() => {
-                    setConfirmPass(false)
-                    decide.onPass()
-                  }}
-                  onBlur={() => setConfirmPass(false)}
-                  autoFocus
-                  className="inline-flex h-8 items-center gap-1 rounded-full bg-signal-no px-2.5 text-[12px] font-semibold text-white disabled:opacity-50"
-                >
-                  Confirm pass
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={decide.busy}
-                  onClick={() => setConfirmPass(true)}
-                  aria-label={`Pass on ${item.name}`}
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-line bg-card px-2.5 text-[12px] font-semibold text-ink transition-colors hover:border-signal-no hover:text-signal-no disabled:opacity-50"
-                >
-                  <ThumbsDown className="h-3.5 w-3.5" /> Pass
-                </button>
-              )}
-            </>
-          )}
+        <div className="hidden shrink-0 items-center justify-end gap-1.5 sm:flex" onClick={(event) => event.stopPropagation()}>
           <button
             type="button"
             onClick={onOpen}
@@ -302,13 +184,6 @@ export const ReviewRow = forwardRef<
         </div>
       </div>
 
-      {whyOpen && signals.length > 0 && (
-        <div className="grid gap-2 px-4 pb-3 sm:grid-cols-2 lg:grid-cols-3 lg:pl-[200px]" onClick={(event) => event.stopPropagation()}>
-          {signals.map((signal, index) => (
-            <SignalCard key={index} signal={signal} />
-          ))}
-        </div>
-      )}
     </div>
   )
 })

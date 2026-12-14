@@ -14,7 +14,7 @@ import {
 import type { WallRoleViewRow } from '@/types/database'
 
 /**
- * The Wall™ — données serveur.
+ * The Wall — données serveur.
  *
  * Le mur est partagé : chaque changement d'une personne de l'équipe arrive
  * chez les autres par le temps réel (journal des sélections), et les

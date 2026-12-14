@@ -12,7 +12,7 @@ import type {
 } from '@/types/database'
 
 /**
- * The Wall™ — accès aux données.
+ * The Wall — accès aux données.
  *
  * Le mur ne stocke que deux choses : la sélection active de chaque rôle
  * (`wall_selections`, écrite uniquement par `set_wall_selection()`) et l'ordre

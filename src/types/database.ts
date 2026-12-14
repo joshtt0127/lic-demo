@@ -60,13 +60,13 @@ export type Locale = 'en' | 'fr'
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
 
-/** Video Casting Breakdown™ — qui voit un brief vidéo (règle en base). */
+/** Video Casting Breakdown — qui voit un brief vidéo (règle en base). */
 export type BriefVisibility = 'internal' | 'applicants' | 'public'
 
 export type BriefVideoRow = {
   id: string
   project_id: string
-  /** null = Project Brief Video™ ; sinon Role Brief Video™. */
+  /** null = Project Brief Video ; sinon Role Brief Video. */
   role_id: string | null
   media_asset_id: string | null
   url: string
@@ -286,7 +286,7 @@ export type ProjectRow = {
   shooting_start: string | null
   shooting_end: string | null
   status: ProjectStatus
-  /** The Wall™ : ordre des cartes choisi par l'équipe, null = ordre d'importance. */
+  /** The Wall : ordre des cartes choisi par l'équipe, null = ordre d'importance. */
   wall_order: string[] | null
   team_mode: TeamModeDb
   /** Permissions matrix over the default of the team mode (empty = default). */
@@ -358,7 +358,7 @@ export type RoleRow = {
   updated_at: string
 }
 
-// ── The Wall™ ────────────────────────────────────────────────────────────────
+// ── The Wall ────────────────────────────────────────────────────────────────
 
 /** La sélection active d'un rôle sur le mur (une par rôle). */
 export type WallSelectionRow = {
@@ -459,7 +459,7 @@ export type CandidateReviewRow = {
   updated_at: string
 }
 
-/** Audition Review Queue™ — étiquette d'équipe (« Strong on camera »…). */
+/** Audition Review Queue — étiquette d'équipe (« Strong on camera »…). */
 export type ReviewLabelTone = 'neutral' | 'good' | 'maybe' | 'no' | 'gold' | 'link'
 
 export type ReviewLabelRow = {
@@ -478,7 +478,7 @@ export type ApplicationLabelRow = {
   created_at: string
 }
 
-/** Audition Review Queue™ — à qui une audition est confiée. */
+/** Audition Review Queue — à qui une audition est confiée. */
 export type ApplicationAssignmentRow = {
   application_id: string
   assignee_id: string
@@ -643,7 +643,7 @@ export type AttentionReason =
   | { code: 'tape_ready'; quality: number | null }
   | { code: 'complete_submission' }
   | { code: 'never_opened'; waiting_hours: number }
-  // Trajectoire inter-productions (Talent Graph™) : un nombre de productions
+  // Trajectoire inter-productions (Talent Graph) : un nombre de productions
   // **distinctes**, jamais lesquelles, et seulement là où l'équipe n'a pas de
   // souvenir propre du comédien.
   | { code: 'cast_elsewhere'; productions: number }
@@ -723,7 +723,7 @@ export type IntelligenceTraceStep = {
 }
 
 /**
- * Talent Graph™ — la trajectoire d'un comédien à travers les castings.
+ * Talent Graph — la trajectoire d'un comédien à travers les castings.
  *
  * Des comptes de productions **distinctes**, jamais leur identité : savoir que
  * trois équipes ont rappelé quelqu'un est une information de casting, savoir

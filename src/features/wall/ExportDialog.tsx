@@ -237,7 +237,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
         <div className="flex items-center justify-between border-b border-line px-5 py-4 sm:px-6">
           <div>
             <h2 id="wall-export-title" className="font-display text-[19px] font-extrabold tracking-[-0.01em] text-ink">
-              Export The Wall™
+              Export The Wall
             </h2>
             <p className="text-[12.5px] text-muted">Recomposed for the format you choose — never a screenshot.</p>
           </div>

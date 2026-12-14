@@ -1,52 +1,45 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowDownUp, CalendarClock, ChevronDown, Layers, SortAsc, Sparkles } from 'lucide-react'
+import { ArrowDown, ArrowDownUp, CalendarClock, ChevronDown, Compass, SortAsc, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import type { SortDir, SortMode } from './sort'
 
-/**
- * One queue. Four ways to sort (Feature Concept Memo, § 1).
- *
- * Quatre pilules, un clic, et une ligne qui dit ce que fait l'ordre choisi.
- * « Role » n'apparaît que là où il a un sens : sur plusieurs rôles.
- */
+/** One selector, four orders (Production Spec, S‑14). The role is a filter chip, not a sort. */
 const MODES: Record<SortMode, { label: string; icon: typeof Sparkles; explain: (dir: SortDir) => string }> = {
+  intelligence: {
+    label: 'Intelligence Feed',
+    icon: Sparkles,
+    explain: () => 'Talents your team already knows, ranked by its memory of them.',
+  },
+  discovery: {
+    label: 'Discovery',
+    icon: Compass,
+    explain: () => 'Talents your team has never rated. No prior data is never read as no potential.',
+  },
   date: {
     label: 'Submission Date',
     icon: CalendarClock,
-    explain: (dir) => `Chronological review — ${dir === 'desc' ? 'newest' : 'oldest'} submissions first.`,
+    explain: (dir) => `All auditions, ${dir === 'desc' ? 'newest' : 'oldest'} first. No intelligence.`,
   },
   name: {
     label: 'Actor Name',
     icon: SortAsc,
-    explain: (dir) => `Alphabetical order, ${dir === 'asc' ? 'A–Z' : 'Z–A'}.`,
-  },
-  role: {
-    label: 'Role',
-    icon: Layers,
-    explain: () => 'Grouped by role across this casting.',
-  },
-  intelligence: {
-    label: 'Intelligence Feed',
-    icon: Sparkles,
-    explain: () => 'Prioritizes submissions with the strongest contextual signals for this casting.',
+    explain: (dir) => `All auditions, ${dir === 'asc' ? 'A–Z' : 'Z–A'}. No intelligence.`,
   },
 }
 
 export function SortControl({
   sort,
   dir,
-  withRole,
   onSort,
   onFlip,
 }: {
   sort: SortMode
   dir: SortDir
-  withRole: boolean
   onSort: (mode: SortMode) => void
   onFlip: () => void
 }) {
   const [how, setHow] = useState(false)
-  const order: SortMode[] = ['date', 'name', ...(withRole ? (['role'] as SortMode[]) : []), 'intelligence']
+  const order: SortMode[] = ['intelligence', 'discovery', 'date', 'name']
   const current = MODES[sort]
   const Icon = current.icon
 
@@ -57,7 +50,7 @@ export function SortControl({
         <div role="radiogroup" aria-label="Sort auditions by" className="flex flex-wrap gap-2">
           {order.map((mode) => {
             const active = sort === mode
-            const feed = mode === 'intelligence'
+            const feed = mode === 'intelligence' || mode === 'discovery'
             return (
               <button
                 key={mode}
@@ -80,7 +73,7 @@ export function SortControl({
             )
           })}
         </div>
-        {sort !== 'intelligence' && sort !== 'role' && (
+        {(sort === 'date' || sort === 'name') && (
           <button
             type="button"
             onClick={onFlip}
@@ -95,13 +88,13 @@ export function SortControl({
 
       <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink">
-          <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', sort === 'intelligence' ? 'text-link' : 'text-muted')} aria-hidden />
+          <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', sort === 'intelligence' || sort === 'discovery' ? 'text-link' : 'text-muted')} aria-hidden />
           <span>
-            <strong className="font-semibold">{sort === 'intelligence' ? 'Intelligence Feed™' : current.label}</strong>
+            <strong className="font-semibold">{current.label}</strong>
             <span className="text-muted"> — {current.explain(dir)}</span>
           </span>
         </p>
-        {sort === 'intelligence' ? (
+        {sort === 'intelligence' || sort === 'discovery' ? (
           <button
             type="button"
             onClick={() => setHow((open) => !open)}
@@ -115,12 +108,12 @@ export function SortControl({
         )}
       </div>
 
-      {sort === 'intelligence' && how && <HowItWorks />}
+      {(sort === 'intelligence' || sort === 'discovery') && how && <HowItWorks />}
     </div>
   )
 }
 
-/** Talent Graph™ × Production Graph™ + Current Casting Context → Intelligence Feed™ → The Review Queue. */
+/** Talent Graph × Production Graph + Current Casting Context → Intelligence Feed → The Casting Room. */
 function HowItWorks() {
   const step = (title: string, text: string, highlight = false) => (
     <div className={cn('rounded-[16px] px-4 py-3 text-center', highlight ? 'border border-ink bg-ink text-white' : 'border border-line bg-paper')}>
@@ -139,21 +132,21 @@ function HowItWorks() {
   return (
     <div className="mt-4 grid gap-5 rounded-card border border-line bg-card p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:p-5">
       <div>
-        {step('Talent Graph™ × Production Graph™', 'Persistent talent signals + observed production decisions')}
+        {step('Talent Graph × Production Graph', 'Persistent talent signals + observed production decisions')}
         {arrow('plus')}
         {step('Current Casting Context', 'This project, this role, this casting intent')}
         {arrow('down')}
-        {step('Intelligence Feed™', 'Contextual audition prioritization', true)}
+        {step('Intelligence Feed', 'Contextual audition prioritization', true)}
         {arrow('down')}
-        {step('The Review Queue', 'Your team reviews, evaluates and decides.')}
+        {step('The Casting Room', 'Your team watches, rates and decides.')}
       </div>
       <ul className="flex flex-col justify-center gap-4 text-[13.5px] leading-snug">
         {[
-          ['It prioritizes attention. It does not automate judgment.', 'Every audition stays in the queue, whatever the order.'],
+          ['It prioritizes attention. It does not automate judgment.', 'Every audition stays in the list: Intelligence Feed and Discovery together cover all of them.'],
           ['Prioritized is not “best”.', 'A talent shortlisted on another production is not the best candidate here. Relevance always depends on this casting.'],
-          ['Every position is explained.', 'Open “Why this audition?” on any card: the signal, what supports it, and where the information comes from.'],
+          ['Every position is explained.', 'Open “Full review, notes & AI read” in the player: the signal, what supports it, and where the information comes from.'],
           ['A pass is not a failure.', 'Talent your team noted on a past casting can surface earlier — with your team’s own words.'],
-          ['Discovery by design.', 'First-time applicants get their own lane. A lack of prior data is never read as a lack of potential.'],
+          ['Discovery by design.', 'Talents your team has never rated get their own sort. A lack of prior data is never read as a lack of potential.'],
         ].map(([title, text]) => (
           <li key={title}>
             <p className="font-semibold text-ink">{title}</p>

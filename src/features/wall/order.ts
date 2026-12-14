@@ -1,7 +1,7 @@
 import type { RoleTypeDb, WallRoleViewRow } from '@/types/database'
 
 /**
- * The Wall™ — ordre et catégories, sans effet de bord (testé dans order.test.ts).
+ * The Wall — ordre et catégories, sans effet de bord (testé dans order.test.ts).
  *
  * L'ordre d'importance est celui que la production a écrit dans sa fiche rôle,
  * jamais une déduction : le type du rôle d'abord (premiers rôles, seconds

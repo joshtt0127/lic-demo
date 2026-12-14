@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react'
 
-export type ReviewView = 'list' | 'grid'
+export type ReviewView = 'list' | 'grid' | 'board'
 
 const KEY = 'lic:review-queue:view'
 const listeners = new Set<() => void>()
 
 function read(): ReviewView {
   try {
-    return localStorage.getItem(KEY) === 'grid' ? 'grid' : 'list'
+    const stored = localStorage.getItem(KEY)
+    return stored === 'grid' || stored === 'board' ? stored : 'list'
   } catch {
     return 'list'
   }

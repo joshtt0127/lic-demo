@@ -888,7 +888,7 @@ export function RoleForm({
         optional
         maxLength={40}
         placeholder="The Parc family, The hospital…"
-        hint="Groups appear as extra tabs on The Wall™, next to Lead, Supporting and Small roles."
+        hint="Groups appear as extra tabs on The Wall, next to Lead, Supporting and Small roles."
         value={draft.roleGroup ?? ''}
         onChange={(event) => set('roleGroup', event.target.value)}
       />

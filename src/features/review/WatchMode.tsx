@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, ArrowRight, ExternalLink, LayoutGrid, Minus, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, ArrowRight, ExternalLink, LayoutGrid, MessageSquare, Minus, Sparkles, ThumbsDown, ThumbsUp, Undo2, X } from 'lucide-react'
 import { Avatar, Spinner, Tag } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCurrentOrganization, useOrgMembers } from '@/features/organizations/queries'
-import { useCandidateReviews, useSelfTape, useStudioMutations } from '@/features/studio/queries'
+import { useCurrentOrganization } from '@/features/organizations/queries'
+import { useProjectAccess, useProjectTeam } from '@/features/projects/access'
+import { MessageTalentModal } from '@/features/messaging/MessageTalentModal'
+import { RequestCallbackModal } from '@/studio/RequestCallbackModal'
+import { useCandidateNotes, useCandidateReviews, useSelfTape, useStudioMutations } from '@/features/studio/queries'
 import { useRecordEngagement } from '@/features/intelligence/queries'
 import { orderedSignals } from '@/features/intelligence/reasons'
 import { SignalCard } from '@/features/intelligence/SignalCard'
-import { can } from '@/lib/access'
+import { canRate, canSeeProject, isSolo } from '@/lib/access'
+import { callsFor, canRevert } from './decisions'
 import { APPLICATION_STATUS_LABEL, APPLICATION_STATUS_TONE } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/supabase'
@@ -26,10 +31,17 @@ export type WallAction = {
 }
 
 const VOTES: { value: ReviewVote; label: string; key: string; icon: typeof ThumbsUp; on: string }[] = [
-  { value: 'no', label: 'No go', key: '1', icon: ThumbsDown, on: 'bg-signal-no text-white border-signal-no' },
+  { value: 'no', label: 'No', key: '1', icon: ThumbsDown, on: 'bg-signal-no text-white border-signal-no' },
   { value: 'maybe', label: 'Maybe', key: '2', icon: Minus, on: 'bg-signal-maybe text-ink border-signal-maybe' },
-  { value: 'good', label: 'Good match', key: '3', icon: ThumbsUp, on: 'bg-signal-good text-white border-signal-good' },
+  { value: 'good', label: 'Yes', key: '3', icon: ThumbsUp, on: 'bg-signal-good text-white border-signal-good' },
 ]
+
+/** A rating's colour on the team initials (grey when not rated). */
+export const RATING_CHIP: Record<ReviewVote, string> = {
+  no: 'bg-signal-no text-white',
+  maybe: 'bg-signal-maybe text-ink',
+  good: 'bg-signal-good text-white',
+}
 
 /**
  * Watch & Advance — regarder, juger, décider, passer à la suivante, sans
@@ -54,6 +66,8 @@ export function WatchMode({
   onAssign,
   tapes,
   wall,
+  views,
+  focusComments = false,
 }: {
   items: QueueItem[]
   index: number
@@ -73,16 +87,32 @@ export function WatchMode({
   onAssign: (applicationId: string, assigneeId: string | null) => void
   /** Les tapes déjà signées par la file, par candidature. */
   tapes?: Record<string, QueueTape>
-  /** The Wall™ : poser l'audition affichée sur la carte de son rôle. */
+  /** The Wall : poser l'audition affichée sur la carte de son rôle. */
   wall?: WallAction
+  /** Team views of each audition (« Not viewed yet » / « N views »). */
+  views?: Record<string, number>
+  /** Opened from a comment bubble: scroll to the comments. */
+  focusComments?: boolean
 }) {
   const item = items[index]
   const { profile } = useAuth()
   const { organization } = useCurrentOrganization(profile?.id)
-  const mayReview = can(organization?.role, 'candidate:review')
-  const mayDecide = can(organization?.role, 'candidate:decide')
+  const access = useProjectAccess(item?.project_id).data
+  const solo = isSolo(access)
+  // Rating, assignment and labels: Deciders and Reviewers. Viewers watch and comment.
+  const mayReview = canRate(access)
   const mutations = useStudioMutations(organization?.id, profile?.id)
-  const members = useOrgMembers(organization?.id)
+  const teamQuery = useProjectTeam(item?.project_id)
+  const [messaging, setMessaging] = useState(false)
+  const [callbackFor, setCallbackFor] = useState<QueueItem | null>(null)
+  const [confirmCast, setConfirmCast] = useState(false)
+  const queryClient = useQueryClient()
+  const notes = useCandidateNotes(item?.application_id)
+  const [comment, setComment] = useState('')
+  const commentsRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (focusComments) commentsRef.current?.scrollIntoView({ block: 'start' })
+  }, [focusComments, item?.application_id])
   const tape = useSelfTape(item?.application_id)
   // La file a déjà signé les tapes visibles : la lecture démarre sans attendre.
   const src = (item && tapes?.[item.application_id]?.url) || tape.data?.url
@@ -106,9 +136,11 @@ export function WatchMode({
     setError(null)
     setStatus(null)
     setPendingVote(null)
+    setConfirmCast(false)
     engagement.mutate({ applicationId: item.application_id, kind: 'AUDITION_OPENED' })
     onSeen(item.application_id)
-    if (item.status === 'submitted' && mayDecide) mutations.markViewed.mutate(item.application_id)
+    // First open by anyone on the team: New → In review.
+    if (item.status === 'submitted' && canSeeProject(access)) mutations.markViewed.mutate(item.application_id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.application_id])
 
@@ -116,7 +148,7 @@ export function WatchMode({
   const prev = () => index > 0 && onIndex(index - 1)
 
   async function vote(value: ReviewVote) {
-    if (!item || !mayReview) return
+    if (!item || !mayReview || solo) return
     setError(null)
     setPendingVote(value)
     try {
@@ -128,8 +160,24 @@ export function WatchMode({
     setPendingVote(null)
   }
 
+  const currentOf = () => (item ? status ?? item.status : null)
+  const allowed = (value: ApplicationStatus) => {
+    const from = currentOf()
+    return Boolean(from && callsFor(from, access).some((call) => call.status === value))
+  }
+
   async function decide(value: ApplicationStatus) {
-    if (!item || !mayDecide) return
+    if (!item || !allowed(value)) return
+    // A callback is an appointment: type, instructions, date — the request moves the status.
+    if (value === 'callback') {
+      setCallbackFor(item)
+      return
+    }
+    if (value === 'cast' && !confirmCast) {
+      setConfirmCast(true)
+      return
+    }
+    setConfirmCast(false)
     setError(null)
     try {
       await mutations.setApplicationStatus.mutateAsync({ applicationId: item.application_id, status: value })
@@ -138,6 +186,18 @@ export function WatchMode({
       window.setTimeout(next, 350)
     } catch (decideError) {
       setError(errorMessage(decideError, 'Could not update the status'))
+    }
+  }
+
+  /** Undo a decision: back to In review, never to New. History is kept. */
+  async function undo() {
+    if (!item) return
+    setError(null)
+    try {
+      await mutations.setApplicationStatus.mutateAsync({ applicationId: item.application_id, status: 'under_review' })
+      setStatus('under_review')
+    } catch (undoError) {
+      setError(errorMessage(undoError, 'Could not undo this decision'))
     }
   }
 
@@ -167,7 +227,7 @@ export function WatchMode({
         case '1':
         case '2':
         case '3':
-          void vote(VOTES[Number(event.key) - 1].value)
+          if (!solo) void vote(VOTES[Number(event.key) - 1].value)
           break
         case 's':
           void decide('shortlisted')
@@ -195,12 +255,18 @@ export function WatchMode({
   const currentStatus = status ?? item.status
   const reasons = item.feed?.reasons ?? []
   const reviewBy = new Map((reviews.data ?? []).map((review) => [review.reviewer_id, review]))
-  const team = (members.data ?? []).map((member) => ({
-    id: member.profile_id,
-    name: [member.profile?.first_name, member.profile?.last_name].filter(Boolean).join(' ') || 'Member',
-    avatar: member.profile?.avatar_url ?? undefined,
-    review: reviewBy.get(member.profile_id) ?? null,
-  }))
+  // Team ratings: Deciders and Reviewers (Viewers do not rate).
+  const team = (teamQuery.data ?? [])
+    .filter((member) => member.role !== 'viewer')
+    .map((member) => ({
+      id: member.profileId,
+      name: member.name,
+      initials: member.initials,
+      review: reviewBy.get(member.profileId) ?? null,
+    }))
+  const viewCount = views?.[item.application_id] ?? 0
+  const calls = callsFor(currentStatus, access)
+  const mayRevert = canRevert(currentStatus, access)
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`Watching ${item.name}`} className="fixed inset-0 z-[90] flex flex-col bg-[#0d0c09] text-white">
@@ -261,7 +327,12 @@ export function WatchMode({
 
         <aside className="flex min-h-0 flex-col gap-5 overflow-y-auto border-l border-white/10 bg-[#15140f] p-5">
           <div className="flex items-center justify-between gap-2">
-            <Tag tone={APPLICATION_STATUS_TONE[currentStatus]}>{APPLICATION_STATUS_LABEL[currentStatus]}</Tag>
+            <span className="flex items-center gap-2">
+              <Tag tone={APPLICATION_STATUS_TONE[currentStatus]}>{APPLICATION_STATUS_LABEL[currentStatus]}</Tag>
+              <span className="text-[12px] text-white/55">
+                {viewCount === 0 ? 'Not viewed yet' : `${viewCount} view${viewCount > 1 ? 's' : ''}`}
+              </span>
+            </span>
             <button type="button" onClick={() => onOpenFullReview(item)} className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-white/70 hover:text-white">
               <ExternalLink className="h-3.5 w-3.5" />
               Full review, notes & AI read
@@ -269,22 +340,22 @@ export function WatchMode({
           </div>
 
           {reasons.length > 0 && (
-            <section>
-              <p className="flex items-center gap-1.5 text-label font-semibold uppercase tracking-label text-white/50">
-                <Sparkles className="h-3.5 w-3.5" /> Why this audition?
-              </p>
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-label font-semibold uppercase tracking-label text-white/50 hover:text-white/80">
+                <Sparkles className="h-3.5 w-3.5" /> Why this audition? · {reasons.length} signal{reasons.length > 1 ? 's' : ''}
+              </summary>
               <div className="mt-2 flex flex-col gap-2">
                 {orderedSignals(reasons, item.feed?.band).map((signal, i) => (
                   <SignalCard key={i} signal={signal} tone="dark" />
                 ))}
               </div>
-              <p className="mt-2 text-[11.5px] text-white/45">The feed prioritizes attention. It does not automate judgment — your team decides.</p>
-            </section>
+              <p className="mt-2 text-[11.5px] text-white/45">The feed prioritizes attention. It does not automate judgment: your team decides.</p>
+            </details>
           )}
 
-          {mayReview && (
+          {mayReview && !solo && (
             <section>
-              <p className="text-label font-semibold uppercase tracking-label text-white/50">Your evaluation</p>
+              <p className="text-label font-semibold uppercase tracking-label text-white/50">Right for the role?</p>
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {VOTES.map(({ value, label, key, icon: Icon, on }) => (
                   <button
@@ -306,7 +377,38 @@ export function WatchMode({
             </section>
           )}
 
-          {mayReview && (
+          {!solo && (
+            <section>
+              <p className="text-label font-semibold uppercase tracking-label text-white/50">Team ratings</p>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {team.map((member) => (
+                  <li
+                    key={member.id}
+                    title={`${member.id === profile?.id ? 'You' : member.name}${member.review ? ` · ${VOTES.find((v) => v.value === member.review!.vote)?.label}` : ' · not rated'}`}
+                    className={cn(
+                      'flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-[11px] font-bold',
+                      member.review ? RATING_CHIP[member.review.vote] : 'bg-white/15 text-white/70',
+                    )}
+                  >
+                    {member.initials}
+                  </li>
+                ))}
+              </ul>
+              {team.some((member) => member.review?.comment) && (
+                <ul className="mt-2 flex flex-col gap-1">
+                  {team
+                    .filter((member) => member.review?.comment)
+                    .map((member) => (
+                      <li key={member.id} className="text-[12px] italic text-white/60">
+                        <span className="not-italic font-semibold text-white/80">{member.initials}</span> “{member.review!.comment}”
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {mayReview && !solo && (
             <section>
               <label className="text-label font-semibold uppercase tracking-label text-white/50" htmlFor="watch-assignee">
                 Assigned to
@@ -353,46 +455,111 @@ export function WatchMode({
             <WallSection item={item} wall={wall} />
           )}
 
-          {mayDecide && (
+          {(calls.length > 0 || mayRevert) && (
             <section>
-              <p className="text-label font-semibold uppercase tracking-label text-white/50">Decision</p>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => void decide('shortlisted')} className="rounded-btn bg-white px-3 py-2.5 text-[13px] font-bold text-ink hover:brightness-95">
-                  Shortlist <kbd className="ml-1 font-mono text-[10px] opacity-50">S</kbd>
+              <p className="text-label font-semibold uppercase tracking-label text-white/50">Make the call for the team</p>
+              <p className="mt-1 text-[11.5px] text-white/45">This moves the candidate for everyone on the team.</p>
+              {calls.length > 0 && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {calls.map((call) => (
+                    <button
+                      key={call.status}
+                      type="button"
+                      disabled={mutations.setApplicationStatus.isPending}
+                      onClick={() => void decide(call.status)}
+                      className={cn(
+                        'rounded-btn px-3 py-2.5 text-[13px] font-bold disabled:opacity-50',
+                        call.status === 'not_selected'
+                          ? 'border border-white/20 text-white hover:border-white/50'
+                          : 'bg-white text-ink hover:brightness-95',
+                      )}
+                    >
+                      {call.status === 'cast' && confirmCast ? 'Confirm: cast' : call.label}
+                      {call.status === 'shortlisted' && <kbd className="ml-1 font-mono text-[10px] opacity-50">S</kbd>}
+                      {call.status === 'not_selected' && <kbd className="ml-1 font-mono text-[10px] opacity-50">X</kbd>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {mayRevert && (
+                <button
+                  type="button"
+                  disabled={mutations.setApplicationStatus.isPending}
+                  onClick={() => void undo()}
+                  className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-white/70 hover:text-white disabled:opacity-50"
+                >
+                  <Undo2 className="h-3.5 w-3.5" /> Undo: back to In review
                 </button>
-                <button type="button" onClick={() => void decide('not_selected')} className="rounded-btn border border-white/20 px-3 py-2.5 text-[13px] font-bold text-white hover:border-white/50">
-                  Pass <kbd className="ml-1 font-mono text-[10px] opacity-50">X</kbd>
-                </button>
-              </div>
-              <p className="mt-2 text-[11.5px] text-white/45">A pass is not a failure: the review is kept, and can matter for another casting.</p>
+              )}
             </section>
           )}
 
-          <section>
-            <p className="text-label font-semibold uppercase tracking-label text-white/50">
-              Team · {team.filter((member) => member.review).length} of {team.length} reviewed
-            </p>
+          <button
+            type="button"
+            onClick={() => setMessaging(true)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-btn border border-white/20 px-3 py-2.5 text-[13px] font-bold text-white hover:border-white/50"
+          >
+            <MessageSquare className="h-3.5 w-3.5" /> Message this talent
+          </button>
+
+          <section ref={commentsRef}>
+            <p className="text-label font-semibold uppercase tracking-label text-white/50">Comments</p>
             <ul className="mt-2 flex flex-col gap-2">
-              {team.map((member) => (
-                <li key={member.id} className="flex items-start gap-2.5 text-[13px]">
-                  <Avatar src={member.avatar} name={member.name} size="xs" />
-                  <span className="min-w-0 flex-1">
-                    <span className="font-semibold">{member.id === profile?.id ? 'You' : member.name}</span>
-                    <span className="ml-1.5 text-white/60">
-                      {member.review ? VOTES.find((v) => v.value === member.review!.vote)?.label : 'not yet'}
-                    </span>
-                    {member.review?.comment && <span className="block text-[12px] italic text-white/55">“{member.review.comment}”</span>}
+              {(notes.data ?? []).map((note) => (
+                <li key={note.id} className="rounded-btn bg-white/5 px-3 py-2 text-[13px]">
+                  <span className="block text-[11.5px] font-semibold text-white/60">
+                    {note.author_id === profile?.id
+                      ? 'You'
+                      : [note.author?.first_name, note.author?.last_name].filter(Boolean).join(' ') || 'A teammate'}
+                    {' · '}
+                    {new Date(note.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </span>
+                  {note.body}
                 </li>
               ))}
+              {notes.data?.length === 0 && <li className="text-[12.5px] text-white/45">No comment yet.</li>}
             </ul>
+            <form
+              className="mt-2 flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!comment.trim()) return
+                mutations.addNote.mutate(
+                  { applicationId: item.application_id, body: comment },
+                  {
+                    onSuccess: () => {
+                      setComment('')
+                      void queryClient.invalidateQueries({ queryKey: ['comment-counts'] })
+                    },
+                    onError: (noteError) => setError(errorMessage(noteError, 'Could not post your comment')),
+                  },
+                )
+              }}
+            >
+              <input
+                value={comment}
+                onChange={(event) => setComment(event.target.value)}
+                placeholder="Add a comment for the team"
+                aria-label="Add a comment for the team"
+                className="h-9 min-w-0 flex-1 rounded-btn border border-white/20 bg-transparent px-2.5 text-[13px] text-white placeholder:text-white/40"
+              />
+              <button type="submit" disabled={!comment.trim() || mutations.addNote.isPending} className="rounded-btn bg-white px-3 text-[12.5px] font-bold text-ink disabled:opacity-40">
+                Post
+              </button>
+            </form>
+            <p className="mt-1.5 text-[11.5px] text-white/45">Signed and shared with the team. Never with the talent.</p>
           </section>
 
           {error && <p className="rounded-btn bg-signal-no/20 px-3 py-2 text-[13px] text-white">{error}</p>}
 
           <p className="mt-auto border-t border-white/10 pt-3 text-[11.5px] leading-relaxed text-white/45">
             <kbd className="font-mono">← →</kbd> previous / next · <kbd className="font-mono">Space</kbd> play / pause ·{' '}
-            <kbd className="font-mono">1 2 3</kbd> vote · <kbd className="font-mono">S</kbd> shortlist · <kbd className="font-mono">X</kbd> pass ·{' '}
+            {!solo && mayReview && (
+              <>
+                <kbd className="font-mono">1 2 3</kbd> No · Maybe · Yes ·{' '}
+              </>
+            )}
+            <kbd className="font-mono">S</kbd> shortlist · <kbd className="font-mono">X</kbd> pass ·{' '}
             {wall && (
               <>
                 <kbd className="font-mono">W</kbd> place on Wall ·{' '}
@@ -402,17 +569,39 @@ export function WatchMode({
           </p>
         </aside>
       </div>
+      {messaging && (
+        <MessageTalentModal
+          talent={{ id: item.talent_id, name: item.name, avatarUrl: item.avatar_url }}
+          subject={item.role_name}
+          contextType="application"
+          contextId={item.application_id}
+          orgId={organization?.id}
+          onClose={() => setMessaging(false)}
+        />
+      )}
+      {callbackFor && (
+        <RequestCallbackModal
+          applicationId={callbackFor.application_id}
+          talentName={callbackFor.name}
+          onClose={() => {
+            setCallbackFor(null)
+            // A sent request moves Shortlisted to Callback (database trigger).
+            void queryClient.invalidateQueries({ queryKey: ['candidates-roles'] })
+            void queryClient.invalidateQueries({ queryKey: ['candidates-project'] })
+          }}
+        />
+      )}
     </div>,
     document.body,
   )
 }
 
-/** The Wall™ dans le lecteur : la sélection est un choix de travail, jamais une réservation. */
+/** The Wall dans le lecteur : la sélection est un choix de travail, jamais une réservation. */
 function WallSection({ item, wall }: { item: QueueItem; wall: WallAction }) {
   const { state, actorName } = wall.status(item)
   return (
     <section>
-      <p className="text-label font-semibold uppercase tracking-label text-white/50">The Wall™ · {item.role_name}</p>
+      <p className="text-label font-semibold uppercase tracking-label text-white/50">The Wall · {item.role_name}</p>
       {state === 'on' ? (
         <p className="mt-2 inline-flex items-center gap-1.5 rounded-btn bg-white/10 px-3 py-2.5 text-[13px] font-bold text-white">
           <LayoutGrid className="h-3.5 w-3.5" aria-hidden /> On the Wall

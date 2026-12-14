@@ -1,5 +1,5 @@
 /**
- * The Wall™ — rendu pour l'export.
+ * The Wall — rendu pour l'export.
  *
  * Le mur exporté n'est pas une capture d'écran : il est recomposé pour son
  * format. La grille est recalculée pour la taille demandée (une image haute
@@ -333,7 +333,7 @@ export async function renderWall(document_: ExportDocument, options: RenderOptio
   context.textBaseline = 'top'
   context.fillStyle = onBg.muted
   context.font = `600 ${u * 0.95}px ${SANS}`
-  context.fillText(`THE WALL™ · ${document_.scopeLabel.toUpperCase()}`, textX, margin + u * 0.2)
+  context.fillText(`THE WALL · ${document_.scopeLabel.toUpperCase()}`, textX, margin + u * 0.2)
   context.fillStyle = onBg.ink
   context.font = `800 ${u * 3}px ${DISPLAY}`
   const titleMax = W - textX - margin - u * 22

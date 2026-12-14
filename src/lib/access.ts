@@ -68,9 +68,9 @@ export type Capability =
   | 'candidate:decide'
   | 'candidate:note'
   | 'message:send'
-  /** The Wall™ : poser, remplacer, retirer un comédien, arranger les cartes. */
+  /** The Wall : poser, remplacer, retirer un comédien, arranger les cartes. */
   | 'wall:select'
-  /** The Wall™ : exporter, imprimer (les auditions sont confidentielles). */
+  /** The Wall : exporter, imprimer (les auditions sont confidentielles). */
   | 'wall:export'
 
 /**

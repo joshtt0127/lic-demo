@@ -47,3 +47,127 @@ export async function getProjectAccess(projectId: string, profileId: string): Pr
     permissions: effectivePermissions(mode, project.permissions),
   }
 }
+
+/** PostgREST puts `in (…)` in the URL: ask by slices of 100 ids. */
+async function inChunks<T>(ids: string[], fetch: (slice: string[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = []
+  for (let start = 0; start < ids.length; start += 100) out.push(...(await fetch(ids.slice(start, start + 100))))
+  return out
+}
+
+export type ProjectTeamMember = {
+  profileId: string
+  name: string
+  initials: string
+  avatarUrl: string | null
+  role: ProjectRole
+  isAdmin: boolean
+}
+
+function initialsOf(first: string | null | undefined, last: string | null | undefined): string {
+  const letters = [first, last].map((part) => part?.trim()?.[0] ?? '').join('')
+  return letters.toUpperCase() || '?'
+}
+
+/** The people on a project: Deciders, Reviewers, Viewers (Guests included). */
+export async function listProjectTeam(projectId: string): Promise<ProjectTeamMember[]> {
+  const { data, error } = await supabase
+    .from('project_members')
+    .select('profile_id, project_role, is_project_admin, created_at, profiles!project_members_profile_id_fkey ( first_name, last_name, avatar_url )')
+    .eq('project_id', projectId)
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  type Row = {
+    profile_id: string
+    project_role: ProjectRole
+    is_project_admin: boolean
+    profiles: { first_name: string | null; last_name: string | null; avatar_url: string | null } | null
+  }
+  return ((data ?? []) as unknown as Row[]).map((row) => ({
+    profileId: row.profile_id,
+    name: [row.profiles?.first_name, row.profiles?.last_name].filter(Boolean).join(' ') || 'Team member',
+    initials: initialsOf(row.profiles?.first_name, row.profiles?.last_name),
+    avatarUrl: row.profiles?.avatar_url ?? null,
+    role: row.project_role,
+    isAdmin: row.is_project_admin,
+  }))
+}
+
+/**
+ * How many times the team opened each audition (« Not viewed yet » / « N views »).
+ * A team total, never a percentage and never who.
+ */
+export async function countTeamViews(applicationIds: string[]): Promise<Record<string, number>> {
+  if (applicationIds.length === 0) return {}
+  const data = await inChunks(applicationIds, async (slice) => {
+    const { data: rows, error } = await supabase
+      .from('events')
+      .select('entity_id')
+      .eq('entity_type', 'application')
+      .eq('type', 'AUDITION_OPENED')
+      .in('entity_id', slice)
+    if (error) throw error
+    return rows ?? []
+  })
+  const counts: Record<string, number> = {}
+  for (const row of data) {
+    const id = row.entity_id as string
+    counts[id] = (counts[id] ?? 0) + 1
+  }
+  return counts
+}
+
+/** Every teammate's rating (No · Maybe · Yes) on each audition. */
+export async function listTeamRatings(
+  applicationIds: string[],
+): Promise<Record<string, { reviewerId: string; vote: 'no' | 'maybe' | 'good' }[]>> {
+  if (applicationIds.length === 0) return {}
+  const data = await inChunks(applicationIds, async (slice) => {
+    const { data: rows, error } = await supabase
+      .from('candidate_reviews')
+      .select('application_id, reviewer_id, vote')
+      .in('application_id', slice)
+    if (error) throw error
+    return rows ?? []
+  })
+  const byApplication: Record<string, { reviewerId: string; vote: 'no' | 'maybe' | 'good' }[]> = {}
+  for (const row of data) {
+    ;(byApplication[row.application_id] ??= []).push({ reviewerId: row.reviewer_id, vote: row.vote })
+  }
+  return byApplication
+}
+
+/** Signed team comments on each audition (the comment bubble). */
+export async function countComments(applicationIds: string[]): Promise<Record<string, number>> {
+  if (applicationIds.length === 0) return {}
+  const data = await inChunks(applicationIds, async (slice) => {
+    const { data: rows, error } = await supabase.from('candidate_notes').select('application_id').in('application_id', slice)
+    if (error) throw error
+    return rows ?? []
+  })
+  const counts: Record<string, number> = {}
+  for (const row of data) counts[row.application_id] = (counts[row.application_id] ?? 0) + 1
+  return counts
+}
+
+/**
+ * Contacts for the team's export (Production Spec: « Export list (CSV) » and
+ * « Print » for the whole team, contacts included): agency, agent, agent
+ * email, as the talent wrote them on their profile (agency included).
+ */
+export async function listTalentContacts(talentIds: string[]): Promise<Record<string, string>> {
+  if (talentIds.length === 0) return {}
+  const rows = await inChunks(talentIds, async (slice) => {
+    const { data, error } = await supabase
+      .from('talent_profiles')
+      .select('profile_id, agency_name, agent_name, agent_email, agent_phone')
+      .in('profile_id', slice)
+    if (error) throw error
+    return data ?? []
+  })
+  const contacts: Record<string, string> = {}
+  for (const row of rows) {
+    contacts[row.profile_id] = [row.agency_name, row.agent_name, row.agent_email, row.agent_phone].filter(Boolean).join(' · ')
+  }
+  return contacts
+}

@@ -5,7 +5,7 @@ import { setApplicationStatus } from '@/data/repositories/candidates'
 import type { ApplicationStatus, MediaAssetRow, ReviewVote } from '@/types/database'
 
 /**
- * Données propres à l'Audition Review Queue™ : ce que la file ajoute aux
+ * Données propres à l'Audition Review Queue : ce que la file ajoute aux
  * candidatures déjà lues par le dashboard (v_candidates + intelligence feed).
  */
 

@@ -1,21 +1,13 @@
-import { useRef, useState } from 'react'
-import { Check, ChevronDown, Film, Play, Sparkles } from 'lucide-react'
-import { Avatar, Tag } from '@/components/ui'
-import { orderedSignals } from '@/features/intelligence/reasons'
-import { SignalCard } from '@/features/intelligence/SignalCard'
-import { APPLICATION_STATUS_LABEL, APPLICATION_STATUS_TONE, relativeTime } from '@/lib/format'
+import { useRef } from 'react'
+import { Check, Film, Play, Sparkles } from 'lucide-react'
+import { Avatar } from '@/components/ui'
+import { relativeTime } from '@/lib/format'
 import { cn } from '@/lib/cn'
-import type { ReviewLabelRow, ReviewVote } from '@/types/database'
+import type { ReviewLabelRow } from '@/types/database'
+import { CommentBubble, StatusViews, TeamInitials, type TeamRating } from './AuditionMeta'
 import { LabelChips } from './LabelPicker'
-import { isDecided, type QueueItem, type ReviewState } from './sort'
+import { isDecided, type QueueItem } from './sort'
 import type { QueueTape } from './queries'
-
-const VOTE_LABEL: Record<ReviewVote, string> = { good: 'Good match', maybe: 'Maybe', no: 'No go' }
-const VOTE_TONE: Record<ReviewVote, string> = {
-  good: 'bg-signal-good-bg text-signal-good',
-  maybe: 'bg-cream text-ink',
-  no: 'bg-signal-no/10 text-signal-no',
-}
 
 export function formatSeconds(seconds: number | null | undefined) {
   if (!seconds || !Number.isFinite(seconds)) return null
@@ -24,32 +16,33 @@ export function formatSeconds(seconds: number | null | undefined) {
 }
 
 /**
- * Une audition, pas une ligne : la tape d'abord, l'identité et le contexte
- * ensuite, et la raison de sa place quand le feed est actif.
+ * The Casting Room, Grid view: the same data as a List row, as a card
+ * (Production Spec, S‑14). No status control.
  */
 export function ReviewCard({
   item,
   tape,
-  state,
-  myVote,
   selected,
   selectable,
-  showRole,
-  showWhy,
   labels,
+  ratings,
   assignee,
+  views,
+  comments,
   active = false,
   onToggle,
   onOpen,
+  onComments,
 }: {
   item: QueueItem
   tape: QueueTape | undefined
-  state: ReviewState
-  myVote: ReviewVote | undefined
   selected: boolean
   selectable: boolean
-  showRole: boolean
-  showWhy: boolean
+  /** Null in Solo. */
+  ratings: TeamRating[] | null
+  views: number
+  comments: number
+  onComments: () => void
   /** Étiquettes d'équipe posées sur cette audition. */
   labels: ReviewLabelRow[]
   /** La personne de l'équipe à qui l'audition est confiée. */
@@ -60,11 +53,8 @@ export function ReviewCard({
   onOpen: () => void
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
-  const [whyOpen, setWhyOpen] = useState(false)
   const decided = isDecided(item.status)
-  const reasons = item.feed?.reasons ?? []
-  const firstTime = reasons.some((reason) => reason.code === 'new_to_you')
-  const signals = orderedSignals(reasons, item.feed?.band)
+  const firstTime = (item.feed?.reasons ?? []).some((reason) => reason.code === 'new_to_you')
   const age =
     item.playing_age_min != null && item.playing_age_max != null
       ? `${item.playing_age_min}–${item.playing_age_max}`
@@ -132,25 +122,10 @@ export function ReviewCard({
             {formatSeconds(tape?.durationSeconds)}
           </span>
         )}
-        {/* Progression personnelle : pas vue / vue / décidée */}
-        <span className="absolute right-2 top-2">
-          {decided ? (
-            <Tag tone={APPLICATION_STATUS_TONE[item.status]}>{APPLICATION_STATUS_LABEL[item.status]}</Tag>
-          ) : state === 'waiting' ? (
-            <span className="rounded-full bg-cream px-2 py-0.5 text-[11px] font-bold text-ink">Waiting for a decision</span>
-          ) : state === 'seen' ? (
-            <span className="rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white">Seen</span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-ink">
-              <span className="h-1.5 w-1.5 rounded-full bg-link" />
-              Unseen
-            </span>
-          )}
-        </span>
         {firstTime && (
           <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[11px] font-bold text-ink">
             <Sparkles className="h-3 w-3" />
-            New talent
+            First time
           </span>
         )}
       </button>
@@ -173,26 +148,19 @@ export function ReviewCard({
         <button type="button" onClick={onOpen} className="flex items-center gap-2.5 text-left">
           <Avatar src={item.avatar_url ?? undefined} name={item.name} size="sm" />
           <span className="min-w-0">
+            <span className="block truncate text-[11.5px] font-semibold uppercase tracking-label text-muted">{item.role_name}</span>
             <span className="block truncate text-[14.5px] font-bold text-ink">{item.name}</span>
             <span className="block truncate text-[12px] text-muted">
-              {[showRole ? item.role_name : null, item.city, age, item.submitted_at ? relativeTime(item.submitted_at) : null]
-                .filter(Boolean)
-                .join(' · ')}
+              {[item.city, age, item.submitted_at ? relativeTime(item.submitted_at) : null].filter(Boolean).join(' · ')}
             </span>
           </span>
         </button>
 
+        <StatusViews status={item.status} views={views} />
+
         <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-          {item.good_count + item.maybe_count + item.no_count === 0 ? (
-            <span className="text-muted">No team vote yet</span>
-          ) : (
-            <>
-              {item.good_count > 0 && <span className="rounded-full bg-signal-good-bg px-2 py-0.5 font-semibold text-signal-good">{item.good_count} good</span>}
-              {item.maybe_count > 0 && <span className="rounded-full bg-cream px-2 py-0.5 font-semibold text-ink">{item.maybe_count} maybe</span>}
-              {item.no_count > 0 && <span className="rounded-full bg-signal-no/10 px-2 py-0.5 font-semibold text-signal-no">{item.no_count} no go</span>}
-            </>
-          )}
-          {myVote && <span className={cn('ml-auto rounded-full px-2 py-0.5 font-semibold', VOTE_TONE[myVote])}>You: {VOTE_LABEL[myVote]}</span>}
+          {ratings && <TeamInitials ratings={ratings} />}
+          <CommentBubble count={comments} onOpen={onComments} />
           {!item.has_self_tape && (
             <span className="inline-flex items-center gap-1 text-muted">
               <Film className="h-3 w-3" /> no tape
@@ -209,30 +177,13 @@ export function ReviewCard({
           </p>
         )}
 
-        {/* Pourquoi cette audition est là — seulement quand le feed ordonne. */}
-        {showWhy && signals.length > 0 && (
-          <div className="mt-auto border-t border-line pt-2.5">
-            <SignalCard signal={signals[0]} compact />
-            {signals.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setWhyOpen((open) => !open)}
-                aria-expanded={whyOpen}
-                className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-semibold text-ink/70 hover:text-ink"
-              >
-                {whyOpen ? 'Hide' : 'Why this audition?'} · {signals.length} signal{signals.length > 1 ? 's' : ''}
-                <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', whyOpen && 'rotate-180')} />
-              </button>
-            )}
-            {whyOpen && (
-              <div className="mt-2 flex flex-col gap-2">
-                {signals.map((signal, index) => (
-                  <SignalCard key={index} signal={signal} />
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onOpen}
+          className="mt-auto inline-flex h-8 items-center justify-center gap-1 rounded-full bg-ink px-3 text-[12px] font-semibold text-white transition-colors hover:bg-ink/85"
+        >
+          <Play className="h-3 w-3 fill-current" /> Watch
+        </button>
       </div>
     </article>
   )

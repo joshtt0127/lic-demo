@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase'
 import type { IntelligenceFeedRow, IntelligenceTraceStep } from '@/types/database'
 
 /**
- * Intelligence Live™ — la couche de données du capot vitré.
+ * Intelligence Live — la couche de données du capot vitré.
  *
  * Une règle gouverne tout ce fichier : **rien n'est simulé**. Pas de signal
  * inventé pour remplir le flux, pas de milliseconde décorative, pas de

@@ -115,50 +115,67 @@ test('an application only moves the way the workflow allows, and never in silenc
     (await client.from('applications').update({ status }).eq('id', application!.id).select('status'))
       .data ?? []
 
+  // ── Hors de l'équipe du projet, rien ne bouge (même membre de l'org) ──
+  expect(await move(member, 'under_review'), 'an org member who is not on the project cannot touch it').toHaveLength(0)
+
+  // The member joins the project as a Reviewer (Team mode: shortlist only).
+  await admin
+    .from('project_members')
+    .insert({ project_id: project!.id, profile_id: memberId, role: 'member', project_role: 'reviewer' })
+
   // ── Les raccourcis sont fermés ──
-  expect(await move(owner, 'cast'), 'submitted → cast skips the whole review').toHaveLength(0)
   expect(await move(owner, 'draft'), 'a submitted application never goes back to draft').toHaveLength(0)
   expect(await move(talent, 'shortlisted'), 'a talent does not shortlist themselves').toHaveLength(0)
-  expect(await move(member, 'not_selected'), 'a member may not decide').toHaveLength(0)
+  expect(await move(member, 'not_selected'), 'a Team Reviewer may not pass').toHaveLength(0)
+  expect(await move(owner, 'viewed'), '« viewed » is retired: it is In review').toHaveLength(0)
 
-  // ── Le chemin normal ──
-  expect(await move(member, 'viewed'), 'a member opens the submission').toHaveLength(1)
-  expect(await move(owner, 'under_review')).toHaveLength(1)
-  expect(await move(owner, 'shortlisted')).toHaveLength(1)
+  // ── Le chemin normal : six statuts ──
+  expect(await move(member, 'under_review'), 'first open by anyone: New → In review').toHaveLength(1)
+  expect(await move(member, 'shortlisted'), 'a Team Reviewer may shortlist').toHaveLength(1)
+  expect(await move(member, 'callback'), 'but not request a callback').toHaveLength(0)
   expect(await move(owner, 'callback')).toHaveLength(1)
+  expect(await move(owner, 'offer'), '« offer » is retired').toHaveLength(0)
   expect(await move(owner, 'cast')).toHaveLength(1)
 
-  // ── Et depuis « retenu », on ne retombe pas n'importe où ──
-  expect(await move(owner, 'submitted'), 'cast never rewinds to submitted').toHaveLength(0)
-  expect(await move(owner, 'shortlisted'), 'but a casting can be undone, knowingly').toHaveLength(1)
+  // ── Défaire une décision : retour à In review, jamais à New ──
+  expect(await move(owner, 'submitted'), 'never back to New').toHaveLength(0)
+  expect(await move(owner, 'shortlisted'), 'an undo does not jump to another decision').toHaveLength(0)
+  expect(await move(owner, 'under_review'), 'undo: back to In review').toHaveLength(1)
 
   // ── La trace ──
   const { data: events } = await admin
     .from('events')
-    .select('type, before, after, actor_id, subject_id, metadata')
+    .select('type, before, after, actor_id, subject_id, project_id, role_id, metadata')
     .eq('entity_type', 'application')
     .eq('entity_id', application!.id)
     .order('occurred_at', { ascending: true })
+    .order('id', { ascending: true })
 
-  const types = (events ?? []).map((row) => row.type)
+  const types = (events ?? []).map((row) => row.type).filter((type) => type !== 'TALENT_NOTIFIED_VIEWED')
   expect(types, 'every step left a fact behind').toEqual([
     'APPLICATION_SUBMITTED',
-    'SUBMISSION_OPENED',
-    'SUBMISSION_REVIEWED',
+    'AUDITION_OPENED_FIRST',
     'SHORTLISTED',
     'CALLBACK_REQUESTED',
     'CAST',
-    'SHORTLISTED',
+    'DECISION_REVERTED',
   ])
+  expect(
+    (events ?? []).filter((row) => row.type === 'TALENT_NOTIFIED_VIEWED'),
+    'the talent hears « viewed » once',
+  ).toHaveLength(1)
 
-  const opened = events!.find((row) => row.type === 'SUBMISSION_OPENED')
+  const opened = events!.find((row) => row.type === 'AUDITION_OPENED_FIRST')
   expect(opened?.actor_id, 'the fact knows who did it').toBe(memberId)
   expect(opened?.subject_id, 'and who it is about').toBe(talentId)
+  expect(opened?.project_id, 'on which project').toBe(project!.id)
+  expect(opened?.role_id, 'and for which role').toBe(role!.id)
   expect(opened?.before).toEqual({ status: 'submitted' })
-  expect(opened?.after).toEqual({ status: 'viewed' })
+  expect(opened?.after).toEqual({ status: 'under_review' })
 
   const undone = events!.at(-1)
-  expect(undone?.metadata?.reversal, 'undoing a casting is marked as such').toBe(true)
+  expect(undone?.metadata?.reversal, 'undoing a decision is marked as such').toBe(true)
+  expect(undone?.metadata?.decision, 'with the decision it undid').toBe('cast')
 
   // ── Qui peut lire cette histoire ──
   const { data: talentSees } = await talent

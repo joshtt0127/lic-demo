@@ -313,7 +313,7 @@ test.describe('Intelligence — attention, mémoire et cloisonnement', () => {
   })
 })
 
-test.describe('Talent Graph™ — la trajectoire inter-productions', () => {
+test.describe('Talent Graph — la trajectoire inter-productions', () => {
   test('compte les productions distinctes, sans jamais dire lesquelles', async () => {
     const stamp = Date.now() + 10
     // Trois maisons de production indépendantes, qui ne se connaissent pas.
@@ -385,7 +385,7 @@ test.describe('Talent Graph™ — la trajectoire inter-productions', () => {
   })
 })
 
-test.describe('Intelligence Feed™ v2 — mémoire × contexte × découverte', () => {
+test.describe('Intelligence Feed v2 — mémoire × contexte × découverte', () => {
   test('nouveau pour l’équipe = jamais évalué : postuler ailleurs dans la maison ne compte pas', async () => {
     const stamp = Date.now() + 47
     const house = await organization(stamp, 'v2twice')

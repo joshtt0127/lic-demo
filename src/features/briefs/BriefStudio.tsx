@@ -26,7 +26,7 @@ import { EnglishOnly } from '@/lib/i18n'
 import type { BriefExtractionRow, BriefVisibility } from '@/types/database'
 
 /**
- * Le geste central de Brief Once. Launch Everywhere™ : la production se filme
+ * Le geste central de Brief Once. Launch Everywhere : la production se filme
  * (ou dépose une vidéo existante), Let It Cast écoute, propose les champs, la
  * production valide. Elle passe de la saisie à la relecture.
  *
@@ -124,7 +124,7 @@ export function BriefStudio({
     player.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
-  const heading = title ?? (target === 'project' ? 'Project Brief Video™' : 'Role Brief Video™')
+  const heading = title ?? (target === 'project' ? 'Project Brief Video' : 'Role Brief Video')
 
   return (
     <section

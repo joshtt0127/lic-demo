@@ -6,7 +6,7 @@ import { useT } from '@/lib/i18n'
 import { sidesDownloadUrl } from './sides'
 
 /**
- * Les Audition Sides™ lues **dans** Let It Cast, en plein écran.
+ * Les Audition Sides lues **dans** Let It Cast, en plein écran.
  *
  * Le PDF est dessiné page par page avec pdf.js plutôt que confié au lecteur du
  * navigateur : dans une iframe, Chrome Android propose un téléchargement et

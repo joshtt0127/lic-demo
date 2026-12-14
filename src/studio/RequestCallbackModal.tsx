@@ -21,9 +21,9 @@ import type { CallbackKind } from '@/types/database'
  * endroit.
  */
 const KINDS: { value: CallbackKind; label: string; icon: typeof MapPin; hint: string }[] = [
-  { value: 'in_person', label: 'In person', icon: MapPin, hint: 'An address and a time.' },
-  { value: 'video_call', label: 'Video call', icon: Video, hint: 'A link and a time.' },
   { value: 'self_tape', label: 'New self-tape', icon: Clapperboard, hint: 'What you want to see.' },
+  { value: 'in_person', label: 'In-person session', icon: MapPin, hint: 'An address, a date and a time.' },
+  { value: 'video_call', label: 'Video call', icon: Video, hint: 'A link, a date and a time.' },
 ]
 
 export function RequestCallbackModal({
@@ -38,7 +38,7 @@ export function RequestCallbackModal({
   const toast = useToast()
   const { request } = useCallbackMutations(applicationId)
 
-  const [kind, setKind] = useState<CallbackKind>('in_person')
+  const [kind, setKind] = useState<CallbackKind>('self_tape')
   const [title, setTitle] = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
   const [location, setLocation] = useState('')
@@ -49,6 +49,15 @@ export function RequestCallbackModal({
 
   async function send() {
     setError(null)
+    // Production Spec: date + time are required for a session and a call.
+    if (kind !== 'self_tape' && !scheduledAt) {
+      setError('Pick a date and a time for this callback.')
+      return
+    }
+    if (kind === 'self_tape' && !instructions.trim()) {
+      setError('Say what you want to see in the new self-tape.')
+      return
+    }
     try {
       await request.mutateAsync({
         applicationId,

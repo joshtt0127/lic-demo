@@ -4,17 +4,20 @@ import type {
   CandidateViewRow,
   IntelligenceFeedRow,
 } from '@/types/database'
+import { APPLICATION_STATUS_LABEL } from '@/lib/format'
 
 /**
- * Audition Review Queue™ — l'ordre de la file.
+ * The Casting Room — l'ordre de la liste (Production Spec, S‑14).
  *
- * Mêmes auditions, ordre différent, un clic. Aucun mode ne masque une
- * candidature : trier n'est jamais filtrer. Le feed range l'attention par
- * bandes (Priority, Discovery, All) ; les autres modes sont des ordres simples
- * que l'équipe comprend sans explication.
+ * Un seul sélecteur, quatre ordres :
+ *   ✨ Intelligence Feed — les talents que la mémoire de l'équipe connaît ;
+ *   ✨ Discovery — ceux qu'elle n'a jamais notés ;
+ *   Submission Date, Actor Name — toutes les auditions, sans intelligence.
+ * Une audition est dans Intelligence Feed ou dans Discovery, jamais les deux,
+ * jamais aucune : à elles deux, elles couvrent toute la liste.
  */
 
-export type SortMode = 'intelligence' | 'date' | 'name' | 'role'
+export type SortMode = 'intelligence' | 'discovery' | 'date' | 'name'
 export type SortDir = 'asc' | 'desc'
 
 /** Une audition de la file : la candidature + sa place dans le feed (s'il la connaît). */
@@ -37,9 +40,21 @@ export function isDecided(status: ApplicationStatus) {
 /** Ordre par défaut de chaque mode : le plus utile d'abord. */
 export const DEFAULT_DIR: Record<SortMode, SortDir> = {
   intelligence: 'asc',
+  discovery: 'asc',
   date: 'desc',
   name: 'asc',
-  role: 'asc',
+}
+
+export const SORT_MODES: SortMode[] = ['intelligence', 'discovery', 'date', 'name']
+
+/** Read from a URL: an unknown or retired value (« role ») falls back to the feed. */
+export function parseSortMode(value: string | null): SortMode {
+  return SORT_MODES.includes(value as SortMode) ? (value as SortMode) : 'intelligence'
+}
+
+/** Never rated by this team: the Discovery lane. Everything else is in the Intelligence Feed. */
+export function inDiscovery(item: QueueItem): boolean {
+  return item.feed?.band === 'discovery'
 }
 
 const BAND_ORDER: AttentionBand[] = ['priority', 'discovery', 'all']
@@ -64,32 +79,29 @@ export function sortQueue(
 ): QueueSection[] {
   const flip = <T,>(compare: (a: T, b: T) => number) => (dir === DEFAULT_DIR[mode] ? compare : (a: T, b: T) => compare(b, a))
 
+  const byRank = (a: QueueItem, b: QueueItem) => {
+    if (a.feed && b.feed) return a.feed.queue_rank - b.feed.queue_rank
+    if (a.feed) return -1
+    if (b.feed) return 1
+    return byNewest(a, b)
+  }
+
+  if (mode === 'discovery') {
+    const lane = items.filter(inDiscovery).sort(byRank)
+    return lane.length
+      ? [{ key: 'discovery', band: 'discovery', title: null, description: null, items: lane }]
+      : []
+  }
+
   if (mode === 'intelligence') {
     // Le moteur a déjà ordonné chaque bande (queue_rank). Une candidature
     // qu'il ne connaît pas encore (envoyée à l'instant) va en « All », jamais
-    // devant une autre sans raison.
-    return BAND_ORDER.map((band) => {
+    // devant une autre sans raison. Discovery a son propre ordre.
+    return BAND_ORDER.filter((band) => band !== 'discovery').map((band) => {
       const inBand = items.filter((item) => (item.feed?.band ?? 'all') === band)
-      inBand.sort((a, b) => {
-        if (a.feed && b.feed) return a.feed.queue_rank - b.feed.queue_rank
-        if (a.feed) return -1
-        if (b.feed) return 1
-        return byNewest(a, b)
-      })
+      inBand.sort(byRank)
       return { key: band, band, title: bandLabels[band].title, description: bandLabels[band].description, items: inBand }
     }).filter((section) => section.items.length > 0)
-  }
-
-  if (mode === 'role') {
-    const roles = [...new Set(items.map((item) => item.role_name))].sort((a, b) => a.localeCompare(b))
-    const ordered = dir === 'asc' ? roles : [...roles].reverse()
-    return ordered.map((role) => ({
-      key: `role:${role}`,
-      band: null,
-      title: role,
-      description: null,
-      items: items.filter((item) => item.role_name === role).sort(byNewest),
-    }))
   }
 
   const compare = mode === 'name' ? flip(byName) : flip(byNewest)
@@ -138,8 +150,9 @@ export function toCsv(
   items: QueueItem[],
   explain: (item: QueueItem) => string,
   labels: (item: QueueItem) => string = () => '',
+  contact: (item: QueueItem) => string = () => '',
 ) {
-  const head = ['Name', 'Role', 'Status', 'Submitted', 'City', 'Good', 'Maybe', 'No go', 'Labels', 'Why this audition']
+  const head = ['Name', 'Role', 'Status', 'Submitted', 'City', 'Contact', 'Yes', 'Maybe', 'No', 'Labels', 'Why this audition']
   const esc = (value: string | number | null) => {
     const text = value == null ? '' : String(value)
     return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
@@ -147,9 +160,10 @@ export function toCsv(
   const rows = items.map((item) => [
     item.name,
     item.role_name,
-    item.status,
+    APPLICATION_STATUS_LABEL[item.status],
     item.submitted_at ? item.submitted_at.slice(0, 10) : '',
     item.city,
+    contact(item),
     item.good_count,
     item.maybe_count,
     item.no_count,

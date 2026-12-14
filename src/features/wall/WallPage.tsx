@@ -34,7 +34,7 @@ import { useTapeStills } from './stills'
 import { useQueryClient } from '@tanstack/react-query'
 
 /**
- * The Wall™ — le mur de casting d'un projet.
+ * The Wall — le mur de casting d'un projet.
  *
  * Une carte par rôle, dans l'ordre d'importance que la production a écrit, un
  * comédien retenu par carte, et tout le projet sous les yeux. Le mur se lit
@@ -417,7 +417,7 @@ export function WallPage() {
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Projects
             </Link>
-            <p className="tech-label mt-0.5">The Wall™</p>
+            <p className="tech-label mt-0.5">The Wall</p>
             <h1 className="truncate font-display text-[1.7rem] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[2.1rem]">
               {p.title}
             </h1>
@@ -525,7 +525,7 @@ export function WallPage() {
                 )}
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-label text-white/55">
-                    The Wall™ · {categoryLabel(category)}
+                    The Wall · {categoryLabel(category)}
                   </p>
                   <h1 className="truncate font-display text-[clamp(1.8rem,3.4vw,3.2rem)] font-extrabold leading-tight tracking-[-0.03em]">
                     {p.title}

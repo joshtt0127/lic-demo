@@ -12,7 +12,6 @@ import { LayoutGrid,
   ExternalLink,
   FileText,
   Users,
-  Layers,
   LifeBuoy,
   PlayCircle,
   Pencil,
@@ -44,6 +43,7 @@ import {
 import { useLanguagesCatalog } from '@/features/talent/queries'
 import { ROLE_TYPE_LABEL,
   APPLICATION_STATUS_LABEL,
+  APPLICATION_STATUS_TONE,
   formatDate,
   formatDateShort,
   relativeTime,
@@ -96,7 +96,7 @@ const TAB_LABEL: Record<Tab, string> = {
   activity: 'Activity',
 }
 
-const SHORTLIST_STATUSES: ApplicationStatus[] = ['shortlisted', 'callback', 'offer', 'cast']
+const SHORTLIST_STATUSES: ApplicationStatus[] = ['shortlisted', 'callback', 'cast']
 
 export function CastingDashboardPage() {
   const { castingId } = useParams()
@@ -134,7 +134,6 @@ export function CastingDashboardPage() {
   const orgMayPublish = useOrgMayPublish(organization?.id).data ?? true
   const orgSuspended = organization?.verification_status === 'suspended'
   const mayManageRoles = can(organization?.role, 'role:manage')
-  const mayDecide = can(organization?.role, 'candidate:decide')
   const mayMessage = can(organization?.role, 'message:send')
 
   const [reviewing, setReviewing] = useState<CandidateViewRow | null>(null)
@@ -351,14 +350,7 @@ export function CastingDashboardPage() {
             className="inline-flex h-9 items-center gap-1.5 rounded-field bg-ink px-3.5 text-[13px] font-bold text-white transition-colors hover:bg-ink/90"
           >
             <PlayCircle className="h-3.5 w-3.5" />
-            Review queue
-          </Link>
-          <Link
-            to={`/studio/casting/${data.id}/console`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-field bg-cream px-3.5 text-[13px] font-bold text-ink transition-colors hover:bg-cream/80"
-          >
-            <Layers className="h-3.5 w-3.5" />
-            Casting console
+            The Casting Room
           </Link>
           <Link
             to={`/studio/projects/${data.project_id}/wall`}
@@ -872,17 +864,6 @@ export function CastingDashboardPage() {
              Callbacks sont déjà des sélections faites à la main. */
           attention={tab === 'submissions' ? (attention.data ?? []) : []}
           onReview={setReviewing}
-          canDecide={mayDecide}
-          onStatus={(candidate, status) =>
-            run(
-              () =>
-                mutations.setApplicationStatus.mutateAsync({
-                  applicationId: candidate.application_id,
-                  status,
-                }),
-              'Could not change the status',
-            )
-          }
         />
       )}
 
@@ -1006,7 +987,7 @@ function RolesTable({
   onEdit?: (role: RoleRow) => void
   onDelete?: (role: RoleRow) => void
   onOpen: () => void
-  /** Casting → Role → Auditions : la file de ce rôle (Audition Review Queue™). */
+  /** Casting → Role → Auditions : la file de ce rôle (Audition Review Queue). */
   auditionsHref?: (role: RoleRow) => string
 }) {
   if (roles.length === 0) {
@@ -1240,8 +1221,6 @@ function CandidateList({
   loading,
   languageName,
   onReview,
-  onStatus,
-  canDecide = true,
   attention = [],
 }: {
   title: string
@@ -1250,8 +1229,6 @@ function CandidateList({
   loading: boolean
   languageName: (code: string) => string
   onReview: (candidate: CandidateViewRow) => void
-  onStatus: (candidate: CandidateViewRow, status: ApplicationStatus) => void
-  canDecide?: boolean
   attention?: IntelligenceFeedRow[]
 }) {
   const [roleFilter, setRoleFilter] = useState('')
@@ -1359,8 +1336,6 @@ function CandidateList({
                       attention={byApplication.get(candidate.application_id)}
                       languageName={languageName}
                       onReview={onReview}
-                      onStatus={onStatus}
-                      canDecide={canDecide}
                     />
                   ))}
                 </ul>
@@ -1394,15 +1369,11 @@ function CandidateRow({
   attention,
   languageName,
   onReview,
-  onStatus,
-  canDecide,
 }: {
   candidate: CandidateViewRow
   attention?: IntelligenceFeedRow
   languageName: (code: string) => string
   onReview: (candidate: CandidateViewRow) => void
-  onStatus: (candidate: CandidateViewRow, status: ApplicationStatus) => void
-  canDecide: boolean
 }) {
   return (
     <li className="flex flex-col gap-2 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
@@ -1467,29 +1438,10 @@ function CandidateRow({
           {candidate.score}
         </span>
 
-        <SelectInput
-          aria-label={`Status of ${candidate.name}`}
-          disabled={!canDecide}
-          title={canDecide ? undefined : 'Your role cannot decide on candidates'}
-          value={candidate.status}
-          onChange={(event) => onStatus(candidate, event.target.value as ApplicationStatus)}
-          className="w-[150px] shrink-0"
-        >
-          {(
-            [
-              'submitted',
-              'under_review',
-              'shortlisted',
-              'callback',
-              'cast',
-              'not_selected',
-            ] as ApplicationStatus[]
-          ).map((status) => (
-            <option key={status} value={status}>
-              {APPLICATION_STATUS_LABEL[status]}
-            </option>
-          ))}
-        </SelectInput>
+        {/* The real status. It only moves in the player or on the Board. */}
+        <Tag tone={APPLICATION_STATUS_TONE[candidate.status]} className="shrink-0">
+          {APPLICATION_STATUS_LABEL[candidate.status]}
+        </Tag>
 
         <Button
           size="sm"

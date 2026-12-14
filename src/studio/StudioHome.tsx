@@ -111,7 +111,7 @@ export function StudioHome() {
       />
 
       {/*
-        Intelligence Live™ — le capot vitré.
+        Intelligence Live — le capot vitré.
 
         Placé **après** la carte de session, jamais avant : le brief est
         explicite, la fenêtre d'observation ne doit pas passer devant une

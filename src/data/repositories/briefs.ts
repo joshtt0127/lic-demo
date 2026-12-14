@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase'
 import type { BriefExtractionRow, BriefVideoRow, BriefVisibility } from '@/types/database'
 
 /**
- * Video Casting Breakdown™ — accès aux briefs vidéo et à leurs extractions.
+ * Video Casting Breakdown — accès aux briefs vidéo et à leurs extractions.
  *
  * Les règles (qui voit quoi, qui écrit) vivent en base
  * (migration 20261004121000). Ici, on lit et on écrit, rien de plus.

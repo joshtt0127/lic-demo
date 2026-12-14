@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildQueue, matchesProgress, progress, sortQueue, toCsv } from './sort'
+import { buildQueue, matchesProgress, parseSortMode, progress, sortQueue, toCsv } from './sort'
 import type { CandidateViewRow, IntelligenceFeedRow } from '@/types/database'
 
 const labels = {
@@ -33,16 +33,27 @@ const items = buildQueue(candidates, [feed('a', 'priority', 1), feed('c', 'disco
 describe('Audition Review Queue', () => {
   it('never queues a draft, and never hides a submission', () => {
     expect(items.map((i) => i.application_id).sort()).toEqual(['a', 'b', 'c'])
-    for (const mode of ['intelligence', 'date', 'name', 'role'] as const) {
+    for (const mode of ['date', 'name'] as const) {
       const total = sortQueue(items, mode, 'asc', labels).reduce((n, s) => n + s.items.length, 0)
       expect(total).toBe(3)
     }
+    // Intelligence Feed and Discovery split the list: never both, never neither.
+    const feedIds = sortQueue(items, 'intelligence', 'asc', labels).flatMap((s) => s.items.map((i) => i.application_id))
+    const discoveryIds = sortQueue(items, 'discovery', 'asc', labels).flatMap((s) => s.items.map((i) => i.application_id))
+    expect([...feedIds, ...discoveryIds].sort()).toEqual(['a', 'b', 'c'])
+    expect(feedIds.filter((id) => discoveryIds.includes(id))).toEqual([])
   })
 
-  it('puts the feed bands first, unknown submissions in All', () => {
+  it('puts known talents in the feed, unknown submissions in All, never-rated ones in Discovery', () => {
     const sections = sortQueue(items, 'intelligence', 'asc', labels)
-    expect(sections.map((s) => s.key)).toEqual(['priority', 'discovery', 'all'])
-    expect(sections[2].items[0].application_id).toBe('b')
+    expect(sections.map((s) => s.key)).toEqual(['priority', 'all'])
+    expect(sections[1].items[0].application_id).toBe('b')
+    expect(sortQueue(items, 'discovery', 'asc', labels)[0].items.map((i) => i.application_id)).toEqual(['c'])
+  })
+
+  it('reads a retired sort from an old link as the feed', () => {
+    expect(parseSortMode('role')).toBe('intelligence')
+    expect(parseSortMode('discovery')).toBe('discovery')
   })
 
   it('sorts by date both ways and by name ignoring case', () => {
@@ -50,10 +61,6 @@ describe('Audition Review Queue', () => {
     expect(sortQueue(items, 'date', 'asc', labels)[0].items.map((i) => i.name)).toEqual(['Zoé', 'Bastien', 'adrien'])
     expect(sortQueue(items, 'name', 'asc', labels)[0].items.map((i) => i.name)).toEqual(['adrien', 'Bastien', 'Zoé'])
     expect(sortQueue(items, 'name', 'desc', labels)[0].items.map((i) => i.name)).toEqual(['Zoé', 'Bastien', 'adrien'])
-  })
-
-  it('groups by role', () => {
-    expect(sortQueue(items, 'role', 'asc', labels).map((s) => s.title)).toEqual(['Agnès', 'Chloé'])
   })
 
   it('tells unseen, seen, waiting and decided apart for the current reviewer', () => {

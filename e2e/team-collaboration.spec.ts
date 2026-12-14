@@ -11,7 +11,7 @@ import { DEMO_PASSWORD, localEnv, signInAs } from './env'
  * database: the RLS policies are the real gate, the disabled controls only
  * avoid offering what would be refused.
  */
-test('a team reviews together, and a viewer stays read-only', async ({ browser }) => {
+test('a team reviews together, a Reviewer shortlists only, and a Viewer stays read-only', async ({ browser }) => {
   const stamp = Date.now()
   const env = localEnv()
   const admin = createClient(env.VITE_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
@@ -52,7 +52,7 @@ test('a team reviews together, and a viewer stays read-only', async ({ browser }
   await admin.from('organization_members').insert([
     { org_id: org!.id, profile_id: owner.id, role: 'owner', status: 'active' },
     { org_id: org!.id, profile_id: member.id, role: 'member', status: 'active' },
-    { org_id: org!.id, profile_id: viewer.id, role: 'viewer', status: 'active' },
+    { org_id: org!.id, profile_id: viewer.id, role: 'member', status: 'active' },
   ])
 
   const { data: project } = await admin
@@ -60,6 +60,12 @@ test('a team reviews together, and a viewer stays read-only', async ({ browser }
     .insert({ org_id: org!.id, created_by: owner.id, title: `Crew Call ${stamp}` })
     .select('id')
     .single()
+  // The creator joined as Project Admin + Decider (trigger). The rest of the
+  // team is named on the project: what they may do is their project role.
+  await admin.from('project_members').insert([
+    { project_id: project!.id, profile_id: member.id, role: 'member', project_role: 'reviewer' },
+    { project_id: project!.id, profile_id: viewer.id, role: 'member', project_role: 'viewer' },
+  ])
   const { data: casting } = await admin
     .from('casting_calls')
     .insert({
@@ -126,21 +132,22 @@ test('a team reviews together, and a viewer stays read-only', async ({ browser }
   // ── The owner votes, with a reason ──
   const ownerPage = await signIn(owner.email)
   await openReview(ownerPage)
-  await expect(ownerPage.getByText('0 of 3 teammates reviewed')).toBeVisible()
+  await expect(ownerPage.getByText('0 of 2 teammates reviewed')).toBeVisible()
   await ownerPage.getByLabel('Reason for your vote').fill('Right voice for Sam.')
-  await ownerPage.getByRole('button', { name: 'Good match' }).click()
-  await expect(ownerPage.getByText('1 of 3 teammates reviewed')).toBeVisible({ timeout: 20_000 })
+  await ownerPage.getByRole('button', { name: 'Yes', exact: true }).click()
+  await expect(ownerPage.getByText('1 of 2 teammates reviewed')).toBeVisible({ timeout: 20_000 })
 
   // ── The member votes differently, and sees the owner's reason ──
   const memberPage = await signIn(member.email)
   await openReview(memberPage)
-  await expect(memberPage.getByText('1 of 3 teammates reviewed')).toBeVisible({ timeout: 20_000 })
+  await expect(memberPage.getByText('1 of 2 teammates reviewed')).toBeVisible({ timeout: 20_000 })
   await expect(memberPage.getByText('Right voice for Sam.')).toBeVisible()
   await memberPage.getByRole('button', { name: 'Maybe' }).click()
-  await expect(memberPage.getByText('2 of 3 teammates reviewed')).toBeVisible({ timeout: 20_000 })
+  await expect(memberPage.getByText('2 of 2 teammates reviewed')).toBeVisible({ timeout: 20_000 })
 
-  // A member may vote and take notes, but not decide.
-  await expect(memberPage.getByLabel('Status', { exact: true })).toBeDisabled()
+  // A Team Reviewer may rate, comment and shortlist, but not pass (default matrix).
+  await expect(memberPage.getByRole('dialog').getByRole('button', { name: 'Shortlist', exact: true })).toBeVisible()
+  await expect(memberPage.getByRole('dialog').getByRole('button', { name: 'Pass', exact: true })).toHaveCount(0)
   await memberPage.getByLabel('Team notes — internal').fill('Worth a callback.')
   await memberPage.getByRole('button', { name: 'Add note' }).click()
   await expect(memberPage.getByText('Worth a callback.')).toBeVisible({ timeout: 20_000 })
@@ -148,12 +155,9 @@ test('a team reviews together, and a viewer stays read-only', async ({ browser }
   // ── The viewer can watch, and that is all ──
   const viewerPage = await signIn(viewer.email)
   await openReview(viewerPage)
-  await expect(
-    viewerPage.getByText('Your role in this organization is read-only'),
-  ).toBeVisible()
-  await expect(viewerPage.getByRole('button', { name: 'Good match' })).toHaveCount(0)
-  await expect(viewerPage.getByLabel('Status', { exact: true })).toBeDisabled()
-  await expect(viewerPage.getByRole('link', { name: /New casting/ })).toHaveCount(0)
+  await expect(viewerPage.getByText('Your role on this casting is Viewer')).toBeVisible()
+  await expect(viewerPage.getByRole('button', { name: 'Yes', exact: true })).toHaveCount(0)
+  await expect(viewerPage.getByRole('dialog').getByRole('button', { name: 'Shortlist', exact: true })).toHaveCount(0)
 
   // The database refuses it too — the UI is not the gate.
   const asViewer = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY, {

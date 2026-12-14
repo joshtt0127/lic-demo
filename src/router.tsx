@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useParams } from 'react-router-dom'
 import { Launcher } from './pages/Launcher'
 import { freshChunk } from './lib/freshChunk'
 import { SignIn } from './pages/auth/SignIn'
@@ -140,14 +140,13 @@ export const router = createBrowserRouter([
           {
             path: 'casting/:castingId/review',
             lazy: freshChunk(async () => ({
-              Component: (await import('./studio/ReviewQueuePage')).ReviewQueuePage,
+              Component: (await import('./studio/CastingRoomPage')).CastingRoomPage,
             })),
           },
           {
+            // The Casting Room replaces the Casting console (Production Spec, PF4).
             path: 'casting/:castingId/console',
-            lazy: freshChunk(async () => ({
-              Component: (await import('./studio/SelectionConsolePage')).SelectionConsolePage,
-            })),
+            Component: ConsoleToCastingRoom,
           },
           {
             path: 'projects',
@@ -265,3 +264,8 @@ export const router = createBrowserRouter([
   basename: import.meta.env.BASE_URL,
   future: { v7_relativeSplatPath: true },
 })
+
+function ConsoleToCastingRoom() {
+  const { castingId } = useParams()
+  return <Navigate to={`/studio/casting/${castingId}/review`} replace />
+}

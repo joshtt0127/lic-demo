@@ -1,8 +1,8 @@
-import { LayoutGrid, List } from 'lucide-react'
+import { Columns3, LayoutGrid, List } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import type { ReviewView } from './viewMode'
 
-/** View : List (par défaut) / Grid — un contrôle distinct du tri. */
+/** View: List · Grid · Board (Production Spec, S‑14). Independent of the sort. */
 export function ViewToggle({ view, onView }: { view: ReviewView; onView: (view: ReviewView) => void }) {
   return (
     <div>
@@ -12,6 +12,7 @@ export function ViewToggle({ view, onView }: { view: ReviewView; onView: (view: 
           [
             ['list', 'List', List],
             ['grid', 'Grid', LayoutGrid],
+            ['board', 'Board', Columns3],
           ] as const
         ).map(([key, label, Icon]) => (
           <button

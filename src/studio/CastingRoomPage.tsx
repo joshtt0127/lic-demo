@@ -1,0 +1,877 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, LayoutGrid, Play, Printer, Search, X } from 'lucide-react'
+import { Button, FormError } from '@/components/ui'
+import { Skeleton } from '@/components/Skeleton'
+import { EmptyState } from '@/components/EmptyState'
+import { useToast } from '@/components/Toast'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { useCurrentOrganization } from '@/features/organizations/queries'
+import { useAssign, useAssignments } from '@/features/review/assignments'
+import { useCandidatesForRoles, useOrgCasting } from '@/features/studio/queries'
+import { useIntelligenceFeed } from '@/features/intelligence/queries'
+import { explainReason } from '@/features/intelligence/reasons'
+import { ReviewCard } from '@/features/review/ReviewCard'
+import { ReviewRow } from '@/features/review/ReviewRow'
+import { BoardView } from '@/features/review/BoardView'
+import { ViewToggle } from '@/features/review/ViewToggle'
+import { useReviewView } from '@/features/review/viewMode'
+import { WatchMode, type WallAction } from '@/features/review/WatchMode'
+import { SortControl } from '@/features/review/SortControl'
+import type { TeamRating } from '@/features/review/AuditionMeta'
+import { useWallMutations, useWallRoles } from '@/features/wall/queries'
+import { useBatchStatus, useQueueTapes } from '@/features/review/queries'
+import { useApplicationLabels, useLabelMutations, useOrgLabels } from '@/features/review/labels'
+import { DEFAULT_DIR, buildQueue, parseSortMode, sortQueue, toCsv, type QueueItem, type SortDir } from '@/features/review/sort'
+import { ProjectHeader } from '@/features/projects/ProjectHeader'
+import { useCommentCounts, useProjectAccess, useProjectTeam, useTeamRatings, useTeamViews } from '@/features/projects/access'
+import { listTalentContacts } from '@/data/repositories/projectTeam'
+import { CandidateReviewModal } from '@/studio/CandidateReviewModal'
+import { RequestCallbackModal } from '@/studio/RequestCallbackModal'
+import { canEditProject, canRate, isSolo } from '@/lib/access'
+import { APPLICATION_STATUS_LABEL, CANDIDATE_STATUSES, candidateStatus, type CandidateStatus } from '@/lib/format'
+import { errorMessage } from '@/lib/supabase'
+import { cn } from '@/lib/cn'
+import type { ApplicationStatus, ReviewLabelRow, ReviewLabelTone } from '@/types/database'
+
+const PAGE_SIZES = [25, 50, 100] as const
+const PAGE_SIZE_KEY = 'lic:casting-room:rows'
+type RatingFilter = 'yes' | 'maybe' | 'no' | 'none'
+
+function readPageSize(): number {
+  try {
+    const stored = Number(localStorage.getItem(PAGE_SIZE_KEY))
+    return (PAGE_SIZES as readonly number[]).includes(stored) ? stored : 50
+  } catch {
+    return 50
+  }
+}
+
+/**
+ * The Casting Room (Production Spec, PF4 · S‑14). One screen per casting:
+ * pick what to watch and watch it. It replaces the Review Queue, the
+ * Submissions page and the Casting console.
+ *
+ * List and Grid show the same auditions; Board groups them by status and is
+ * the only place, with the player, where a status moves. No bulk action, no
+ * row, no card ever changes a status.
+ */
+export function CastingRoomPage() {
+  const { castingId } = useParams()
+  const [params, setParams] = useSearchParams()
+  const toast = useToast()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { profile } = useAuth()
+  const { organization } = useCurrentOrganization(profile?.id)
+
+  const casting = useOrgCasting(castingId)
+  const projectId = casting.data?.project_id
+  const access = useProjectAccess(projectId).data
+  const team = useProjectTeam(projectId)
+  const solo = isSolo(access)
+  const mayRate = canRate(access)
+  const wallRoles = useWallRoles(projectId)
+  const wallSelect = useWallMutations(projectId).select
+  const roles = useMemo(() => casting.data?.roles ?? [], [casting.data?.roles])
+  const roleIds = roles.map((role) => role.id)
+  const candidates = useCandidatesForRoles(roleIds)
+  const feed = useIntelligenceFeed(castingId)
+  const batch = useBatchStatus()
+
+  // The list state lives in the URL: a shared link opens the same view.
+  const roleId = params.get('role') ?? 'all'
+  const sort = parseSortMode(params.get('sort'))
+  const dir = ((params.get('dir') as SortDir) ?? DEFAULT_DIR[sort]) as SortDir
+  const rating = params.get('rating') as RatingFilter | null
+  const by = params.get('by')
+  const statusFilter = params.get('status') as CandidateStatus | null
+  const labelId = params.get('label')
+  const assignedFilter = params.get('assigned')
+  const setParam = (key: string, value: string | null) => {
+    const next = new URLSearchParams(params)
+    if (value === null) next.delete(key)
+    else next.set(key, value)
+    if (key === 'sort') next.delete('dir')
+    setParams(next, { replace: true })
+    setPage(0)
+  }
+
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSizeState] = useState(readPageSize)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [watching, setWatching] = useState<{ items: QueueItem[]; index: number; comments?: boolean } | null>(null)
+  const [reviewing, setReviewing] = useState<QueueItem | null>(null)
+  const [callbackFor, setCallbackFor] = useState<QueueItem | null>(null)
+  const [castFor, setCastFor] = useState<QueueItem | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [view, setView] = useReviewView()
+  const [cursor, setCursor] = useState<string | null>(null)
+  const rowRefs = useRef(new Map<string, HTMLDivElement>())
+
+  const setPageSize = (size: number) => {
+    setPageSizeState(size)
+    setPage(0)
+    try {
+      localStorage.setItem(PAGE_SIZE_KEY, String(size))
+    } catch {
+      /* private browsing: the size holds for the session */
+    }
+  }
+
+  const all = useMemo(() => buildQueue(candidates.data ?? [], feed.data), [candidates.data, feed.data])
+  const allIds = useMemo(() => all.map((item) => item.application_id), [all])
+  const teamRatings = useTeamRatings(allIds)
+  const orgLabels = useOrgLabels(organization?.id)
+  const applied = useApplicationLabels(allIds)
+  const labelMutations = useLabelMutations(organization?.id, profile?.id)
+  const assignments = useAssignments(allIds)
+  const assign = useAssign(profile?.id)
+
+  // Who can be given an audition: Deciders and Reviewers of this project.
+  const raters = useMemo(() => (team.data ?? []).filter((member) => member.role !== 'viewer'), [team.data])
+  const memberById = useMemo(() => new Map((team.data ?? []).map((member) => [member.profileId, member])), [team.data])
+  // A Decider or a Project Admin assigns anyone; a Reviewer, themselves.
+  const assignOptions = (canEditProject(access) ? raters : raters.filter((member) => member.profileId === profile?.id)).map(
+    (member) => ({ id: member.profileId, name: member.name }),
+  )
+  const labelsById = useMemo(() => new Map((orgLabels.data ?? []).map((label) => [label.id, label])), [orgLabels.data])
+  const labelsOf = (applicationId: string): ReviewLabelRow[] =>
+    (applied.data?.[applicationId] ?? []).map((id) => labelsById.get(id)).filter((label): label is ReviewLabelRow => Boolean(label))
+
+  const ratingsOf = useCallback(
+    (item: QueueItem): TeamRating[] | null => {
+      if (solo) return null
+      const votes = teamRatings.data?.[item.application_id] ?? []
+      return raters.map((member) => ({
+        profileId: member.profileId,
+        name: member.profileId === profile?.id ? 'You' : member.name,
+        initials: member.initials,
+        vote: votes.find((vote) => vote.reviewerId === member.profileId)?.vote ?? null,
+      }))
+    },
+    [solo, teamRatings.data, raters, profile?.id],
+  )
+
+  const inRole = useMemo(() => (roleId === 'all' ? all : all.filter((item) => item.role_id === roleId)), [all, roleId])
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return inRole.filter((item) => {
+      if (needle && !item.name.toLowerCase().includes(needle)) return false
+      if (statusFilter && candidateStatus(item.status) !== statusFilter) return false
+      if (rating === 'yes' && item.good_count === 0) return false
+      if (rating === 'maybe' && item.maybe_count === 0) return false
+      if (rating === 'no' && item.no_count === 0) return false
+      if (rating === 'none' && item.good_count + item.maybe_count + item.no_count > 0) return false
+      if (by && !(teamRatings.data?.[item.application_id] ?? []).some((vote) => vote.reviewerId === by)) return false
+      if (labelId && !(applied.data?.[item.application_id] ?? []).includes(labelId)) return false
+      if (assignedFilter && !solo) {
+        const assignee = assignments.data?.[item.application_id]
+        if (assignedFilter === 'none' ? assignee : assignee !== (assignedFilter === 'me' ? profile?.id : assignedFilter)) return false
+      }
+      return true
+    })
+  }, [inRole, query, statusFilter, rating, by, teamRatings.data, labelId, applied.data, assignedFilter, solo, assignments.data, profile?.id])
+  const sections = useMemo(() => sortQueue(filtered, sort, dir, LANES), [filtered, sort, dir])
+  const ordered = useMemo(() => sections.flatMap((section) => section.items), [sections])
+
+  const pages = Math.max(1, Math.ceil(ordered.length / pageSize))
+  const safePage = Math.min(page, pages - 1)
+  const pageItems = useMemo(() => ordered.slice(safePage * pageSize, (safePage + 1) * pageSize), [ordered, safePage, pageSize])
+  const shownIds = useMemo(
+    () => (view === 'board' ? ordered : pageItems).map((item) => item.application_id),
+    [view, ordered, pageItems],
+  )
+  const tapes = useQueueTapes(view === 'board' ? [] : shownIds)
+  const views = useTeamViews(shownIds)
+  const comments = useCommentCounts(shownIds)
+  const filtering = Boolean(query.trim() || statusFilter || rating || by || labelId || (assignedFilter && !solo))
+  const newAuditions = useMemo(() => ordered.filter((item) => item.status === 'submitted'), [ordered])
+
+  // Switching view keeps the place: back to the audition in progress.
+  const lastView = useRef(view)
+  useEffect(() => {
+    if (lastView.current === view) return
+    lastView.current = view
+    if (!cursor) return
+    requestAnimationFrame(() => document.getElementById(`audition-${cursor}`)?.scrollIntoView({ block: 'center' }))
+  }, [view, cursor])
+
+  // Keyboard (List): ↑↓ or J K to move, Enter to watch, X to select.
+  useEffect(() => {
+    if (view !== 'list' || watching || reviewing) return
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return
+      if (event.metaKey || event.ctrlKey || event.altKey || pageItems.length === 0) return
+      const index = cursor ? pageItems.findIndex((item) => item.application_id === cursor) : -1
+      const go = (next: number) => {
+        const item = pageItems[Math.max(0, Math.min(pageItems.length - 1, next))]
+        setCursor(item.application_id)
+        const row = rowRefs.current.get(item.application_id)
+        row?.focus({ preventScroll: true })
+        row?.scrollIntoView({ block: 'nearest' })
+      }
+      const key = event.key.toLowerCase()
+      if (key === 'arrowdown' || key === 'j') {
+        event.preventDefault()
+        go(index + 1)
+      } else if (key === 'arrowup' || key === 'k') {
+        event.preventDefault()
+        go(index < 0 ? 0 : index - 1)
+      } else if (index >= 0 && key === 'enter') {
+        event.preventDefault()
+        setWatching({ items: ordered, index: ordered.indexOf(pageItems[index]) })
+      } else if (index >= 0 && key === 'x') {
+        event.preventDefault()
+        toggleSelected(pageItems[index].application_id)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [view, watching, reviewing, pageItems, ordered, cursor])
+
+  function toggleSelected(id: string) {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const loading = casting.isLoading || (roleIds.length > 0 && candidates.isLoading)
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-24" />
+        <Skeleton className="h-96" />
+      </div>
+    )
+  }
+  if (!casting.data || !castingId) {
+    return <FormError>{errorMessage(casting.error, 'This casting is not available.')}</FormError>
+  }
+
+  const projectTitle = casting.data.project?.title ?? casting.data.title
+  const fromWall = Boolean((location.state as { fromWall?: boolean } | null)?.fromWall) || params.has('wall')
+  const wallUrl = `/studio/projects/${casting.data.project_id}/wall`
+  const wallCard = (key: string) => wallRoles.data?.find((row) => row.role_id === key)
+  const wall: WallAction | undefined =
+    mayRate && wallRoles.data
+      ? {
+          status: (item) => {
+            const card = wallCard(item.role_id)
+            if (!card?.application_id) return { state: 'none', actorName: null }
+            return { state: card.application_id === item.application_id ? 'on' : 'other', actorName: card.actor_name }
+          },
+          canPlace: (item) => item.has_self_tape && !['draft', 'withdrawn'].includes(item.status),
+          onPlace: async (item) => {
+            setError(null)
+            try {
+              await wallSelect.mutateAsync({ roleId: item.role_id, applicationId: item.application_id, actorName: item.name })
+              toast(`${item.name} placed on the Wall as ${item.role_name}`)
+            } catch (placeError) {
+              setError(errorMessage(placeError, 'This audition could not be placed on the Wall'))
+            }
+          },
+          busy: wallSelect.isPending,
+        }
+      : undefined
+  const focusRole = roleId !== 'all' ? roles.find((role) => role.id === roleId) : undefined
+
+  const watch = (item: QueueItem, options: { comments?: boolean } = {}) => {
+    setCursor(item.application_id)
+    setWatching({ items: ordered, index: ordered.indexOf(item), comments: options.comments })
+  }
+
+  async function move(item: QueueItem, to: ApplicationStatus) {
+    // A callback is an appointment; a cast is confirmed. Both open their step.
+    if (to === 'callback') return setCallbackFor(item)
+    if (to === 'cast') return setCastFor(item)
+    await setStatus(item, to)
+  }
+
+  async function setStatus(item: QueueItem, to: ApplicationStatus) {
+    setError(null)
+    const result = await batch.mutateAsync({ ids: [item.application_id], status: to })
+    if (result.failed.length) setError(`${item.name} could not be moved to ${APPLICATION_STATUS_LABEL[to]}.`)
+    else toast(`${item.name} → ${APPLICATION_STATUS_LABEL[to]}`)
+  }
+
+  async function exportCsv(items: QueueItem[]) {
+    setError(null)
+    try {
+      const contacts = await listTalentContacts([...new Set(items.map((item) => item.talent_id))])
+      const csv = toCsv(
+        items,
+        (item) => (item.feed?.reasons ?? []).map(explainReason).join(' | '),
+        (item) => labelsOf(item.application_id).map((label) => label.name).join(' | '),
+        (item) => contacts[item.talent_id] ?? '',
+      )
+      const blob = new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' })
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `${projectTitle} — The Casting Room.csv`.replace(/[/\\?%*:|"<>]/g, '-')
+      link.click()
+      URL.revokeObjectURL(link.href)
+    } catch (exportError) {
+      setError(errorMessage(exportError, 'The list could not be exported'))
+    }
+  }
+
+  async function setLabel(applicationIds: string[], label: ReviewLabelRow, on: boolean) {
+    setError(null)
+    try {
+      await labelMutations.set.mutateAsync({ applicationIds, labelId: label.id, on })
+    } catch (labelError) {
+      setError(errorMessage(labelError, 'Could not update the label'))
+    }
+  }
+
+  async function createAndSet(applicationIds: string[], name: string, tone: ReviewLabelTone) {
+    setError(null)
+    try {
+      const label = await labelMutations.create.mutateAsync({ name, tone })
+      await labelMutations.set.mutateAsync({ applicationIds, labelId: label.id, on: true })
+      return label
+    } catch (labelError) {
+      setError(errorMessage(labelError, 'Could not create the label'))
+      return null
+    }
+  }
+
+  async function assignTo(applicationIds: string[], assigneeId: string | null) {
+    setError(null)
+    try {
+      await assign.mutateAsync({ applicationIds, assigneeId })
+      const who = assigneeId ? memberById.get(assigneeId)?.name ?? 'a teammate' : null
+      toast(
+        who
+          ? `${applicationIds.length} audition${applicationIds.length > 1 ? 's' : ''} assigned to ${assigneeId === profile?.id ? 'you' : who}`
+          : 'Unassigned',
+      )
+    } catch (assignError) {
+      setError(errorMessage(assignError, 'Could not assign these auditions'))
+    }
+  }
+
+  const assigneeOf = (applicationId: string) => {
+    if (solo) return null
+    const id = assignments.data?.[applicationId]
+    if (!id) return null
+    const member = memberById.get(id)
+    return { name: member?.name ?? 'A teammate', avatar: member?.avatarUrl ?? undefined, isMe: id === profile?.id }
+  }
+
+  const selectedItems = ordered.filter((item) => selected.has(item.application_id))
+  const roleCount = (key: string) => (key === 'all' ? all.length : all.filter((item) => item.role_id === key).length)
+  const clearFilters = () => {
+    const next = new URLSearchParams(params)
+    for (const key of ['rating', 'by', 'status', 'label', 'assigned']) next.delete(key)
+    setParams(next, { replace: true })
+    setQuery('')
+    setPage(0)
+  }
+
+  return (
+    <div className="flex flex-col gap-5 pb-28">
+      {fromWall && (
+        <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-card px-4 py-3 shadow-card sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex min-w-0 items-center gap-3 text-[13.5px] leading-snug text-ink">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold/20">
+              <LayoutGrid className="h-4 w-4" aria-hidden />
+            </span>
+            <span>
+              <span className="font-semibold">{focusRole ? `Choosing an actor for ${focusRole.name}.` : 'Opened from The Wall.'}</span>{' '}
+              {focusRole && <span className="text-muted">Watch an audition, then Place on Wall (W).</span>}
+            </span>
+          </p>
+          <Button variant="secondary" size="sm" icon={<ArrowLeft className="h-3.5 w-3.5" />} onClick={() => navigate(wallUrl)} className="shrink-0">
+            Back to The Wall
+          </Button>
+        </div>
+      )}
+
+      <ProjectHeader
+        castingId={castingId}
+        projectId={casting.data.project_id}
+        title={projectTitle}
+        posterUrl={casting.data.project?.poster_url}
+        subtitle={casting.data.project?.company_name}
+      />
+
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-[1.9rem] font-extrabold tracking-[-0.025em] text-ink sm:text-[2.3rem]">
+            The Casting Room — {projectTitle}
+          </h1>
+          <p className="mt-1 text-[13.5px] text-muted">
+            {all.length.toLocaleString('en-US')} audition{all.length === 1 ? '' : 's'} · {newAuditions.length} new
+          </p>
+        </div>
+        {newAuditions.length > 0 && (
+          <Button
+            variant="premium"
+            icon={<Play className="h-4 w-4 fill-current" />}
+            onClick={() => setWatching({ items: newAuditions, index: 0 })}
+          >
+            Watch new auditions
+          </Button>
+        )}
+      </div>
+
+      {/* Roles */}
+      {roles.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          {[{ id: 'all', name: 'All roles' }, ...roles].map((role) => {
+            const active = roleId === role.id
+            return (
+              <button
+                key={role.id}
+                type="button"
+                onClick={() => {
+                  setParam('role', role.id === 'all' ? null : role.id)
+                  setSelected(new Set())
+                }}
+                className={cn(
+                  'rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors',
+                  active ? 'border-ink bg-ink text-white' : 'border-line bg-card text-ink hover:border-ink/30',
+                )}
+              >
+                {role.name} <span className={active ? 'text-white/60' : 'text-muted'}>{roleCount(role.id)}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* View, sort, filters */}
+      <div className="flex flex-col gap-3 rounded-card border border-line bg-card p-3.5 shadow-card">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:gap-6">
+            <ViewToggle view={view} onView={setView} />
+            <div className="min-w-0 flex-1">
+              <SortControl
+                sort={sort}
+                dir={dir}
+                onSort={(mode) => setParam('sort', mode === 'intelligence' ? null : mode)}
+                onFlip={() => setParam('dir', dir === 'asc' ? 'desc' : 'asc')}
+              />
+            </div>
+          </div>
+          <label className="relative w-full lg:w-56">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setPage(0)
+              }}
+              placeholder="Find an actor"
+              aria-label="Find an actor"
+              className="h-9 w-full rounded-btn border border-line bg-paper pl-9 pr-3 text-[13.5px] outline-none focus:border-ink/30"
+            />
+          </label>
+        </div>
+
+        <div className="h-px bg-line" />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterSelect
+            label="Status"
+            value={statusFilter}
+            onChange={(value) => setParam('status', value)}
+            options={CANDIDATE_STATUSES.map((status) => ({ value: status, label: APPLICATION_STATUS_LABEL[status] }))}
+          />
+          {!solo && (
+            <>
+              <FilterSelect
+                label="Rating"
+                value={rating}
+                onChange={(value) => setParam('rating', value)}
+                options={[
+                  { value: 'yes', label: 'Yes' },
+                  { value: 'maybe', label: 'Maybe' },
+                  { value: 'no', label: 'No' },
+                  { value: 'none', label: 'Not rated' },
+                ]}
+              />
+              <FilterSelect
+                label="By"
+                value={by}
+                onChange={(value) => setParam('by', value)}
+                options={raters.map((member) => ({
+                  value: member.profileId,
+                  label: member.profileId === profile?.id ? 'You' : member.name,
+                }))}
+              />
+              <FilterSelect
+                label="Assigned to"
+                value={assignedFilter}
+                onChange={(value) => setParam('assigned', value)}
+                options={[
+                  { value: 'me', label: 'Me' },
+                  { value: 'none', label: 'Nobody' },
+                  ...raters
+                    .filter((member) => member.profileId !== profile?.id)
+                    .map((member) => ({ value: member.profileId, label: member.name })),
+                ]}
+              />
+            </>
+          )}
+          {(orgLabels.data ?? []).length > 0 && (
+            <FilterSelect
+              label="Label"
+              value={labelId}
+              onChange={(value) => setParam('label', value)}
+              options={(orgLabels.data ?? []).map((label) => ({ value: label.id, label: label.name }))}
+            />
+          )}
+        </div>
+
+        <p className="text-[13px] text-ink" aria-live="polite">
+          {resultSentence(ordered.length, inRole.length, focusRole?.name, filtering)}
+          {filtering && (
+            <button type="button" onClick={clearFilters} className="ml-2 font-semibold text-link hover:underline">
+              Clear filters
+            </button>
+          )}
+        </p>
+      </div>
+
+      {error && <FormError>{error}</FormError>}
+
+      {inRole.length === 0 ? (
+        <EmptyState title="No audition yet" description="Auditions appear here as soon as talents apply." />
+      ) : ordered.length === 0 ? (
+        <EmptyState title="Nothing matches" description="Try another filter: every audition is still here." />
+      ) : view === 'board' ? (
+        <BoardView
+          items={ordered}
+          access={access}
+          ratingsOf={ratingsOf}
+          viewsOf={(item) => views.data?.[item.application_id] ?? 0}
+          commentsOf={(item) => comments.data?.[item.application_id] ?? 0}
+          busy={batch.isPending}
+          onMove={(item, to) => void move(item, to)}
+          onRevert={(item) => void setStatus(item, 'under_review')}
+          onOpen={(item) => watch(item)}
+          onComments={(item) => watch(item, { comments: true })}
+        />
+      ) : view === 'list' ? (
+        <div role="grid" aria-label="Auditions" className="overflow-hidden rounded-card border border-line bg-card shadow-card">
+          {pageItems.map((item) => (
+            <ReviewRow
+              key={item.application_id}
+              ref={(node) => {
+                if (node) rowRefs.current.set(item.application_id, node)
+                else rowRefs.current.delete(item.application_id)
+              }}
+              item={item}
+              tape={tapes.data?.[item.application_id]}
+              selected={selected.has(item.application_id)}
+              selectable
+              active={cursor === item.application_id}
+              labels={labelsOf(item.application_id)}
+              ratings={ratingsOf(item)}
+              assignee={assigneeOf(item.application_id)}
+              views={views.data?.[item.application_id] ?? 0}
+              comments={comments.data?.[item.application_id] ?? 0}
+              onToggle={() => toggleSelected(item.application_id)}
+              onFocusRow={() => setCursor(item.application_id)}
+              onOpen={() => watch(item)}
+              onComments={() => watch(item, { comments: true })}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {pageItems.map((item) => (
+            <ReviewCard
+              key={item.application_id}
+              item={item}
+              active={cursor === item.application_id}
+              tape={tapes.data?.[item.application_id]}
+              selected={selected.has(item.application_id)}
+              selectable
+              labels={labelsOf(item.application_id)}
+              ratings={ratingsOf(item)}
+              assignee={assigneeOf(item.application_id)}
+              views={views.data?.[item.application_id] ?? 0}
+              comments={comments.data?.[item.application_id] ?? 0}
+              onToggle={() => toggleSelected(item.application_id)}
+              onOpen={() => watch(item)}
+              onComments={() => watch(item, { comments: true })}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Footer: pagination, export, print */}
+      {ordered.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted print:hidden">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => void exportCsv(ordered)} className="inline-flex items-center gap-1.5 font-semibold hover:text-ink">
+              <Download className="h-3.5 w-3.5" /> Export list (CSV)
+            </button>
+            <span aria-hidden>·</span>
+            <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 font-semibold hover:text-ink">
+              <Printer className="h-3.5 w-3.5" /> Print
+            </button>
+          </div>
+          {view !== 'board' && (
+            <div className="flex items-center gap-3">
+              <label className="inline-flex items-center gap-1.5">
+                Rows per page:
+                <select
+                  value={pageSize}
+                  onChange={(event) => setPageSize(Number(event.target.value))}
+                  className="h-8 rounded-btn border border-line bg-card px-2 font-semibold text-ink"
+                >
+                  {PAGE_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="tabular-nums text-ink">
+                {safePage * pageSize + 1}–{Math.min(ordered.length, (safePage + 1) * pageSize)} of {ordered.length.toLocaleString('en-US')}
+              </span>
+              <div className="flex items-center">
+                <PageButton label="First page" disabled={safePage === 0} onClick={() => setPage(0)} icon={ChevronsLeft} />
+                <PageButton label="Previous page" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} icon={ChevronLeft} />
+                <PageButton label="Next page" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)} icon={ChevronRight} />
+                <PageButton label="Last page" disabled={safePage >= pages - 1} onClick={() => setPage(pages - 1)} icon={ChevronsRight} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Bulk: Assign to, Label, Export. No bulk action changes a status. */}
+      {selected.size > 0 && (
+        <div className="fixed inset-x-3 bottom-4 z-40 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-card bg-ink px-4 py-3 text-white shadow-panel sm:inset-x-6">
+          <span className="text-[14px] font-bold">{selected.size} selected</span>
+          <button
+            type="button"
+            onClick={() => setSelected(new Set(ordered.map((item) => item.application_id)))}
+            className="text-[12.5px] font-semibold text-white/70 underline-offset-2 hover:underline"
+          >
+            Select all {ordered.length}
+          </button>
+          <span className="flex-1" />
+          {mayRate && !solo && assignOptions.length > 0 && (
+            <select
+              aria-label="Assign the selected auditions"
+              value=""
+              disabled={assign.isPending}
+              onChange={(event) => {
+                const value = event.target.value
+                if (value) void assignTo(selectedItems.map((item) => item.application_id), value === 'none' ? null : value)
+              }}
+              className="h-9 rounded-btn border border-white/20 bg-transparent px-2.5 text-[13px] font-semibold text-white"
+            >
+              <option value="" className="text-ink">Assign to…</option>
+              {assignOptions.map((option) => (
+                <option key={option.id} value={option.id} className="text-ink">
+                  {option.id === profile?.id ? `Me (${option.name})` : option.name}
+                </option>
+              ))}
+              <option value="none" className="text-ink">Unassign</option>
+            </select>
+          )}
+          {mayRate && (
+            <select
+              aria-label="Label the selected auditions"
+              value=""
+              disabled={labelMutations.set.isPending || labelMutations.create.isPending}
+              onChange={(event) => {
+                const value = event.target.value
+                if (!value) return
+                const ids = selectedItems.map((item) => item.application_id)
+                if (value.startsWith('new:')) {
+                  const name = window.prompt('Name of the new label')
+                  if (name?.trim()) void createAndSet(ids, name, 'neutral').then((label) => label && toast(`“${label.name}” added to ${ids.length}`))
+                  return
+                }
+                const label = labelsById.get(value)
+                if (label) void setLabel(ids, label, true).then(() => toast(`“${label.name}” added to ${ids.length}`))
+              }}
+              className="h-9 rounded-btn border border-white/20 bg-transparent px-2.5 text-[13px] font-semibold text-white"
+            >
+              <option value="" className="text-ink">Label…</option>
+              {(orgLabels.data ?? []).map((label) => (
+                <option key={label.id} value={label.id} className="text-ink">
+                  {label.name}
+                </option>
+              ))}
+              <option value="new:" className="text-ink">+ New label…</option>
+            </select>
+          )}
+          <Button size="sm" variant="secondary" icon={<Download className="h-3.5 w-3.5" />} onClick={() => void exportCsv(selectedItems)}>
+            Export
+          </Button>
+          <button
+            type="button"
+            onClick={() => setSelected(new Set())}
+            aria-label="Clear selection"
+            className="flex h-9 w-9 items-center justify-center rounded-btn text-white/70 hover:bg-white/10"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {castFor && (
+        <div role="dialog" aria-modal="true" aria-label="Confirm casting" className="fixed inset-0 z-[150] flex items-center justify-center bg-ink/40 p-4">
+          <div className="w-full max-w-sm rounded-card bg-card p-5 shadow-panel">
+            <p className="font-display text-[1.15rem] font-extrabold text-ink">
+              Cast {castFor.name} as {castFor.role_name}?
+            </p>
+            <p className="mt-1 text-[13.5px] text-muted">This moves the candidate for everyone on the team. The photo appears on The Wall.</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setCastFor(null)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={batch.isPending}
+                onClick={() => {
+                  const item = castFor
+                  setCastFor(null)
+                  void setStatus(item, 'cast')
+                }}
+              >
+                Confirm: cast
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {callbackFor && (
+        <RequestCallbackModal
+          applicationId={callbackFor.application_id}
+          talentName={callbackFor.name}
+          onClose={() => {
+            setCallbackFor(null)
+            void candidates.refetch()
+          }}
+        />
+      )}
+
+      {watching && watching.items[watching.index] && (
+        <WatchMode
+          items={watching.items}
+          index={watching.index}
+          onIndex={(index) => setWatching((current) => (current ? { ...current, index, comments: false } : current))}
+          onClose={() => {
+            const last = watching.items[watching.index]
+            if (last) setCursor(last.application_id)
+            setWatching(null)
+            // Closing the player returns to the exact spot.
+            if (last) requestAnimationFrame(() => document.getElementById(`audition-${last.application_id}`)?.scrollIntoView({ block: 'center' }))
+          }}
+          onOpenFullReview={(item) => {
+            setWatching(null)
+            setReviewing(item)
+          }}
+          onSeen={() => {}}
+          labels={orgLabels.data ?? []}
+          appliedLabels={new Set(applied.data?.[watching.items[watching.index].application_id] ?? [])}
+          labelsBusy={labelMutations.set.isPending || labelMutations.create.isPending}
+          onToggleLabel={(applicationId, label, on) => void setLabel([applicationId], label, on)}
+          onCreateLabel={(applicationId, name, tone) => void createAndSet([applicationId], name, tone)}
+          assigneeId={assignments.data?.[watching.items[watching.index].application_id] ?? null}
+          assignOptions={assignOptions}
+          onAssign={(applicationId, assigneeId) => void assignTo([applicationId], assigneeId)}
+          tapes={tapes.data}
+          wall={wall}
+          views={views.data}
+          focusComments={watching.comments}
+        />
+      )}
+
+      {reviewing && (
+        <CandidateReviewModal
+          candidate={reviewing}
+          role={roles.find((role) => role.id === reviewing.role_id) ?? null}
+          orgId={organization?.id}
+          onClose={() => setReviewing(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+const LANES = {
+  priority: { title: 'Priority review', description: 'Known talents with the strongest signals for this casting' },
+  discovery: { title: 'Discovery', description: 'Talents your team has never rated' },
+  all: { title: 'All other auditions', description: 'Known talents, in waiting order' },
+}
+
+/** « 12 auditions for Chloé match your filters » — updates with every filter. */
+export function resultSentence(shown: number, total: number, roleName: string | undefined, filtering: boolean): string {
+  const noun = (count: number) => `audition${count === 1 ? '' : 's'}`
+  const scope = roleName ? ` for ${roleName}` : ''
+  if (!filtering) return `${total.toLocaleString('en-US')} ${noun(total)}${scope}.`
+  return `${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${noun(total)}${scope} match your filters.`
+}
+
+function FilterSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: string | null
+  options: { value: string; label: string }[]
+  onChange: (value: string | null) => void
+}) {
+  return (
+    <select
+      aria-label={`Filter by ${label.toLowerCase()}`}
+      value={value ?? ''}
+      onChange={(event) => onChange(event.target.value || null)}
+      className={cn(
+        'h-8 rounded-full border px-3 text-[12.5px] font-semibold',
+        value ? 'border-ink bg-ink text-white' : 'border-line bg-card text-ink',
+      )}
+    >
+      <option value="">{label}: any</option>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {label}: {option.label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function PageButton({
+  label,
+  disabled,
+  onClick,
+  icon: Icon,
+}: {
+  label: string
+  disabled: boolean
+  onClick: () => void
+  icon: typeof ChevronLeft
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-8 w-8 items-center justify-center rounded-btn text-ink hover:bg-ink/5 disabled:opacity-30"
+    >
+      <Icon className="h-4 w-4" />
+    </button>
+  )
+}

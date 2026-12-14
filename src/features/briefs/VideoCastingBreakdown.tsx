@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn'
 import type { BriefVideoRow, BriefVisibility, RoleRow } from '@/types/database'
 
 /**
- * Le Video Casting Breakdown™ d'un casting, sur son tableau de bord : la
+ * Le Video Casting Breakdown d'un casting, sur son tableau de bord : la
  * hiérarchie PROJET → RÔLES se lit d'un coup d'œil, et c'est ici que la
  * source reste vivante (remplacer un brief, changer qui le voit).
  */
@@ -100,7 +100,7 @@ export function VideoCastingBreakdown({
 
       {roles.length > 0 && (
         <div className="flex flex-col gap-2">
-          <span className="tech-label">Role Brief Videos™</span>
+          <span className="tech-label">Role Brief Videos</span>
           <ul className="flex flex-col gap-2">
             {roles.map((role) => {
               const brief = roleBrief(role.id)
@@ -133,7 +133,7 @@ export function VideoCastingBreakdown({
                       <BriefStudio
                         target="role"
                         compact
-                        title={`Role Brief Video™ — ${role.name}`}
+                        title={`Role Brief Video — ${role.name}`}
                         orgId={orgId}
                         profileId={profileId}
                         video={brief ? { url: brief.url, visibility: brief.visibility } : null}
@@ -157,7 +157,7 @@ export function VideoCastingBreakdown({
 function Header() {
   return (
     <div>
-      <h2 className="font-display text-[19px] font-bold text-ink">Video Casting Breakdown™</h2>
+      <h2 className="font-display text-[19px] font-bold text-ink">Video Casting Breakdown</h2>
       <p className="mt-1 text-[14px] text-muted">
         Brief once. Launch everywhere — the project brief sets the context, each role brief gives its
         direction. Talents see them on the casting before they record.

@@ -17,7 +17,7 @@ import type { CastingOverview } from '@/features/studio/queries'
 import type { IntelligenceTraceStep } from '@/types/database'
 
 /**
- * Intelligence Live™ — le panneau étendu.
+ * Intelligence Live — le panneau étendu.
  *
  * La chorégraphie suit la causalité que le brief pose comme colonne vertébrale :
  * les signaux entrent à gauche, le raisonnement les traite en dessous, et le

@@ -15,7 +15,7 @@ export function sidesFileName(url: string) {
 }
 
 /**
- * Audition Sides™ d'un rôle : le PDF des scènes à préparer. Comme
+ * Audition Sides d'un rôle : le PDF des scènes à préparer. Comme
  * `PosterField`, ce champ ne fait que téléverser — le formulaire du rôle écrit
  * l'URL au moment où il enregistre.
  */

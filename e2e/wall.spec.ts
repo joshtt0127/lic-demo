@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { signInAs } from './env'
 
 /**
- * The Wall™ — sur la démo « Clem » (`npm run db:seed:wall`).
+ * The Wall — sur la démo « Clem » (`npm run db:seed:wall`).
  *
  * Le test change une sélection, la vide, puis remet le mur exactement comme le
  * seed l'a laissé : la démo reste présentable après chaque passage.
@@ -13,9 +13,11 @@ async function placeFromQueue(page: Page, role: string, actor: string) {
   await page.getByRole('article', { name: `${role}, open role` }).getByRole('button', { name: 'Choose an Actor' }).click()
   await expect(page).toHaveURL(/\/review\?role=/)
   await expect(page.getByText(`Choosing an actor for ${role}.`)).toBeVisible()
-  await page.getByRole('checkbox', { name: `Select ${actor}` }).check({ force: true })
-  await page.getByRole('button', { name: 'Place on Wall' }).click()
+  // « Place on Wall » lives in the player (Production Spec, S‑15).
+  await page.getByRole('button', { name: `Watch ${actor}’s audition`, exact: false }).first().click()
+  await page.getByRole('dialog', { name: `Watching ${actor}` }).getByRole('button', { name: /Place on Wall/ }).click()
   await expect(page.getByText(`${actor} placed on the Wall as ${role}`)).toBeVisible()
+  await page.getByRole('button', { name: 'Close' }).last().click()
   await page.getByRole('button', { name: 'Back to The Wall' }).click()
   await expect(page.locator('h1', { hasText: 'Clem' })).toBeVisible()
 }
@@ -28,7 +30,7 @@ async function openWall(page: Page) {
   await expect(page.locator('h1', { hasText: 'Clem' })).toBeVisible()
 }
 
-test.describe('The Wall™', () => {
+test.describe('The Wall', () => {
   test.beforeEach(async ({ page }) => {
     await signInAs(page, 'peter@letitcast.demo', 'studio')
   })
@@ -94,7 +96,7 @@ test.describe('The Wall™', () => {
     await expect(page.getByRole('article', { name: 'Maman Parc, open role' })).toBeVisible()
     await expect(page.getByText('4 of 8', { exact: true })).toBeVisible()
 
-    // Choisir depuis la Review Queue™ remet la démo en état : Nadia Ferrand.
+    // Choisir depuis la Casting Room remet la démo en état : Nadia Ferrand.
     await placeFromQueue(page, 'Maman Parc', 'Nadia Ferrand')
     await expect(card().getByText('Nadia Ferrand')).toBeVisible()
     await expect(page.getByText('5 of 8', { exact: true })).toBeVisible()
@@ -108,7 +110,7 @@ test.describe('The Wall™', () => {
     await expect(page.getByRole('button', { name: /Exit/ })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Export' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Export The Wall™' })
+    const dialog = page.getByRole('dialog', { name: 'Export The Wall' })
     await expect(dialog.getByRole('img', { name: 'Preview of the export' })).toBeVisible()
     await dialog.getByRole('button', { name: /Wallpaper/ }).click()
     await expect(dialog.getByText('2560 × 1440 px')).toBeVisible()

@@ -153,13 +153,16 @@ test('a casting reaches a talent, and their application reaches the production b
   await production.getByRole('button', { name: 'Review' }).first().click()
 
   await expect(production.getByText('Tape shot in Marseille.')).toBeVisible()
-  await production.getByRole('button', { name: 'Good match' }).click()
-  await production.getByLabel('Status', { exact: true }).selectOption('shortlisted')
+  await production.getByRole('button', { name: 'Yes', exact: true }).click()
+  // « Make the call for the team »: the only place, with the Board, where a status moves.
+  await production.getByRole('dialog').getByRole('button', { name: 'Shortlist', exact: true }).click()
   await production.getByRole('button', { name: 'Done' }).click()
-  // The row's own status control is the production-side source of truth.
-  await expect(production.getByLabel('Status of Nora Bennett')).toHaveValue('shortlisted', {
-    timeout: 20_000,
-  })
+  await expect
+    .poll(async () => {
+      const { data } = await admin.from('applications').select('status').eq('talent_id', talentId)
+      return data?.[0]?.status ?? null
+    }, { timeout: 20_000 })
+    .toBe('shortlisted')
 
   // ── 4. Talent: sees the new status, and the notification ──
   await talent.goto('/talent/auditions')

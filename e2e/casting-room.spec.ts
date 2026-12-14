@@ -3,13 +3,14 @@ import { createClient } from '@supabase/supabase-js'
 import { DEMO_PASSWORD, localEnv, signInAs } from './env'
 
 /**
- * The selection console: the board is the casting decision, not a view of it.
+ * The Casting Room, Board view (Production Spec, PF4 #8–10 and PF5).
  *
- * Moving a candidate between columns writes the status on the application —
- * the same row the talent reads on their audition — and the wall answers the
- * question a director actually asks: "where are we on each role?".
+ * A status only moves on the Board or in the player: « Move to… » writes it on
+ * the application (the same row the talent reads), a callback is sent with
+ * what it takes to honour it, a cast is confirmed, and a pass taken back
+ * returns to In review, never to New.
  */
-test('the console moves a candidate, and the wall shows who is cast', async ({ page, browser }) => {
+test('the Board moves a candidate, and a pass taken back returns to In review', async ({ page, browser }) => {
   const stamp = Date.now()
   const env = localEnv()
   const admin = createClient(env.VITE_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
@@ -112,56 +113,49 @@ test('the console moves a candidate, and the wall shows who is cast', async ({ p
 
   await signInAs(page, productionEmail, 'studio')
 
+  // The old console address opens The Casting Room.
   await page.goto(`/studio/casting/${casting!.id}/console`)
-  await expect(page.getByRole('heading', { name: 'Selection console' })).toBeVisible()
-  await expect(page.getByText('2 candidates · 2 roles')).toBeVisible({ timeout: 20_000 })
+  await expect(page).toHaveURL(new RegExp(`/studio/casting/${casting!.id}/review`))
+  await expect(page.getByRole('heading', { name: /The Casting Room/ })).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('radio', { name: 'Board' }).click()
 
-  // Both start in New.
-  const newColumn = page.locator('section', { has: page.getByText('New', { exact: true }) }).first()
-  await expect(newColumn.getByText(lina.name)).toBeVisible({ timeout: 20_000 })
-  await expect(newColumn.getByText(omar.name)).toBeVisible()
+  const column = (label: string) => page.getByRole('listitem', { name: new RegExp(`^${label}, `) })
+  await expect(column('New').getByText(lina.name)).toBeVisible({ timeout: 20_000 })
+  await expect(column('New').getByText(omar.name)).toBeVisible()
 
-  // ── Move one to the shortlist, with the keyboard-friendly control ──
-  await page.getByLabel(`Move ${lina.name}`).selectOption('shortlisted')
-  await expect
-    .poll(async () => {
-      const { data } = await admin
-        .from('applications')
-        .select('status')
-        .eq('id', lina.applicationId)
-        .single()
-      return data?.status
-    }, { timeout: 20_000 })
-    .toBe('shortlisted')
+  const statusOf = async (applicationId: string) => {
+    const { data } = await admin.from('applications').select('status').eq('id', applicationId).single()
+    return data?.status
+  }
+  const moveTo = async (name: string, target: string) => {
+    await page.getByRole('button', { name: `Move ${name} to…` }).click()
+    await page.getByRole('menuitem', { name: target }).click()
+  }
 
-  const shortlist = page
-    .locator('section', { has: page.getByText('Shortlist', { exact: true }) })
-    .first()
-  await expect(shortlist.getByText(lina.name)).toBeVisible({ timeout: 20_000 })
+  // ── New → Shortlisted ──
+  await moveTo(lina.name, 'Shortlisted')
+  await expect.poll(() => statusOf(lina.applicationId), { timeout: 20_000 }).toBe('shortlisted')
+  await expect(column('Shortlisted').getByText(lina.name)).toBeVisible({ timeout: 20_000 })
 
-  // ── Cast them, and the wall says so ──
-  await page.getByLabel(`Move ${lina.name}`).selectOption('cast')
-  await expect
-    .poll(async () => {
-      const { data } = await admin
-        .from('applications')
-        .select('status')
-        .eq('id', lina.applicationId)
-        .single()
-      return data?.status
-    }, { timeout: 20_000 })
-    .toBe('cast')
+  // ── Shortlisted → Callback: a request with what it takes ──
+  await moveTo(lina.name, 'Callback')
+  await page.getByRole('button', { name: /New self-tape/ }).click()
+  await page.getByLabel(/What you want to see|Instructions/).first().fill('The kitchen scene, slower.')
+  await page.getByRole('button', { name: 'Send the callback' }).click()
+  await expect.poll(() => statusOf(lina.applicationId), { timeout: 20_000 }).toBe('callback')
 
-  await page.getByRole('radio', { name: 'Wall' }).click()
-  const roleTile = page.locator('li', { hasText: roleNames[0] }).first()
-  await expect(roleTile.getByText('Cast for this role')).toBeVisible({ timeout: 20_000 })
-  await expect(roleTile.getByText(lina.name)).toBeVisible()
+  // ── Callback → Cast, confirmed ──
+  await page.reload()
+  await moveTo(lina.name, 'Cast')
+  await page.getByRole('button', { name: 'Confirm: cast' }).click()
+  await expect.poll(() => statusOf(lina.applicationId), { timeout: 20_000 }).toBe('cast')
 
-  // A role nobody applied to says so, and sends you to work on it.
-  const emptyTile = page.locator('li', { hasText: roleNames[1] }).first()
-  await expect(emptyTile.getByText('Nobody has applied yet.')).toBeVisible()
-  await emptyTile.getByRole('button', { name: 'Work on this role' }).click()
-  await expect(page.getByRole('radio', { name: 'Board' })).toHaveAttribute('aria-checked', 'true')
+  // ── Pass, then take it back: In review, never New ──
+  await moveTo(omar.name, 'Passed')
+  await expect.poll(() => statusOf(omar.applicationId), { timeout: 20_000 }).toBe('not_selected')
+  await column('Passed').getByRole('button', { name: 'Open' }).click()
+  await column('Passed').getByRole('button', { name: 'Take back' }).click()
+  await expect.poll(() => statusOf(omar.applicationId), { timeout: 20_000 }).toBe('under_review')
 
   // ── The talent sees the decision on their own audition ──
   // Their own browser: the production is signed in on this one.

@@ -12,7 +12,7 @@ import type { BriefVisibility } from '@/types/database'
 
 export const projectBriefsKey = (projectId: string | null | undefined) => ['project-briefs', projectId]
 
-/** Le Video Casting Breakdown™ d'un projet, tel que ce compte a le droit de le voir. */
+/** Le Video Casting Breakdown d'un projet, tel que ce compte a le droit de le voir. */
 export function useProjectBriefs(projectId: string | null | undefined) {
   return useQuery({
     queryKey: projectBriefsKey(projectId),

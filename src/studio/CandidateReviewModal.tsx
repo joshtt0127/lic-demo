@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Film, MessageSquare, Minus, ThumbsDown, ThumbsUp } from 'lucide-react'
-import { Avatar, Button, FormError, FormField, SelectInput, Spinner, Tag } from '@/components/ui'
+import { Avatar, Button, FormError, FormField, Spinner, Tag } from '@/components/ui'
 import { EditModal, TextArea } from '@/components/EditModal'
 import { EmptyState } from '@/components/EmptyState'
 import { RequestCallbackModal } from '@/studio/RequestCallbackModal'
 import { useRecordEngagement } from '@/features/intelligence/queries'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCurrentOrganization, useOrgMembers } from '@/features/organizations/queries'
-import { can } from '@/lib/access'
+import { useProjectAccess, useProjectTeam } from '@/features/projects/access'
+import { callsFor, canRevert } from '@/features/review/decisions'
+import { canRate, canSeeProject, isSolo } from '@/lib/access'
 import {
   useCandidateNotes,
   useCandidateReviews,
@@ -20,7 +21,7 @@ import { APPLICATION_STATUS_LABEL, relativeTime } from '@/lib/format'
 import { formatBytes } from '@/lib/storage'
 import { errorMessage } from '@/lib/supabase'
 import { cn } from '@/lib/cn'
-import type { ApplicationStatus, CandidateViewRow, ReviewVote, RoleRow } from '@/types/database'
+import type { CandidateViewRow, ReviewVote, RoleRow } from '@/types/database'
 
 /**
  * Candidate review: the self-tape, the team's votes, the notes and the decision.
@@ -35,12 +36,11 @@ import type { ApplicationStatus, CandidateViewRow, ReviewVote, RoleRow } from '@
  * statut qu'on choisit dans une liste. Il se propose avec sa date, son lieu ou
  * son lien — et c'est l'envoi qui fait avancer la candidature.
  */
-const DECISIONS: ApplicationStatus[] = ['under_review', 'shortlisted', 'cast', 'not_selected']
 
 const VOTES: { value: ReviewVote; label: string; icon: typeof ThumbsUp; tone: string }[] = [
-  { value: 'no', label: 'No go', icon: ThumbsDown, tone: 'text-signal-no' },
+  { value: 'no', label: 'No', icon: ThumbsDown, tone: 'text-signal-no' },
   { value: 'maybe', label: 'Maybe', icon: Minus, tone: 'text-signal-maybe' },
-  { value: 'good', label: 'Good match', icon: ThumbsUp, tone: 'text-signal-good' },
+  { value: 'good', label: 'Yes', icon: ThumbsUp, tone: 'text-signal-good' },
 ]
 
 export function CandidateReviewModal({
@@ -59,14 +59,19 @@ export function CandidateReviewModal({
   onMessage?: () => void
 }) {
   const { profile } = useAuth()
-  const { organization } = useCurrentOrganization(profile?.id)
-  const members = useOrgMembers(orgId)
+  const team = useProjectTeam(candidate.project_id)
+  const access = useProjectAccess(candidate.project_id).data
   const mutations = useStudioMutations(orgId, profile?.id)
 
-  const mayReview = can(organization?.role, 'candidate:review')
-  const mayDecide = can(organization?.role, 'candidate:decide')
+  // Project roles (Production Spec): Deciders and Reviewers rate; the whole
+  // team watches and comments; decisions follow the permissions matrix.
+  const solo = isSolo(access)
+  const mayReview = canRate(access) && !solo
+  const calls = callsFor(candidate.status, access)
+  const mayRevert = canRevert(candidate.status, access)
   const [callbackOpen, setCallbackOpen] = useState(false)
-  const mayNote = can(organization?.role, 'candidate:note')
+  const [confirmCast, setConfirmCast] = useState(false)
+  const mayNote = canSeeProject(access)
   const selfTapes = useSelfTapes(candidate.application_id)
   const reviews = useCandidateReviews(candidate.application_id)
   const notes = useCandidateNotes(candidate.application_id)
@@ -75,12 +80,12 @@ export function CandidateReviewModal({
   const [voteComment, setVoteComment] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  // Opening a submitted application is what "viewed" means.
+  // First open by anyone on the team: New → In review.
   useEffect(() => {
-    if (candidate.status !== 'submitted') return
+    if (candidate.status !== 'submitted' || !canSeeProject(access)) return
     mutations.markViewed.mutate(candidate.application_id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candidate.application_id])
+  }, [candidate.application_id, Boolean(access)])
 
   /**
    * Ce que l'équipe regarde, et jusqu'où.
@@ -105,13 +110,14 @@ export function CandidateReviewModal({
   const myVote = (reviews.data ?? []).find((review) => review.reviewer_id === profile?.id)?.vote
 
   const reviewByMember = new Map((reviews.data ?? []).map((review) => [review.reviewer_id, review]))
-  const teamReviews = (members.data ?? []).map((member) => ({
-    id: member.profile_id,
-    name:
-      [member.profile?.first_name, member.profile?.last_name].filter(Boolean).join(' ') || 'Member',
-    avatarUrl: member.profile?.avatar_url ?? null,
-    review: reviewByMember.get(member.profile_id) ?? null,
-  }))
+  const teamReviews = (team.data ?? [])
+    .filter((member) => member.role !== 'viewer')
+    .map((member) => ({
+      id: member.profileId,
+      name: member.name,
+      avatarUrl: member.avatarUrl,
+      review: reviewByMember.get(member.profileId) ?? null,
+    }))
   const teamCount = teamReviews.length
   const votedCount = teamReviews.filter((member) => member.review).length
   const reviewsWithComment = (reviews.data ?? []).filter((review) => review.comment?.trim())
@@ -241,10 +247,11 @@ export function CandidateReviewModal({
       </FormField>
 
       {/* ── Team vote ── */}
-      <FormField label="Your vote" plainLabel>
+      {!solo && (
+      <FormField label="Right for the role?" plainLabel>
         {!mayReview ? (
           <p className="text-[13px] text-muted">
-            Your role in this organization is read-only — you can watch the tape, not vote.
+            Your role on this casting is Viewer: you can watch and comment, not rate.
           </p>
         ) : (
           <>
@@ -308,13 +315,7 @@ export function CandidateReviewModal({
                 <Avatar src={avatarUrl ?? undefined} name={name} size="xs" />
                 <span className="truncate">{name}</span>
                 <span className="shrink-0 font-semibold">
-                  {review
-                    ? review.vote === 'good'
-                      ? '· Good'
-                      : review.vote === 'maybe'
-                        ? '· Maybe'
-                        : '· No go'
-                    : '· not yet'}
+                  {review ? `· ${VOTES.find((vote) => vote.value === review.vote)?.label}` : '· not rated'}
                 </span>
               </li>
             ))}
@@ -337,12 +338,6 @@ export function CandidateReviewModal({
           )}
         </div>
       </FormField>
-
-      {/* Un callback se propose avec ce qu'il faut pour l'honorer. */}
-      {mayDecide && ['shortlisted', 'callback'].includes(candidate.status) && (
-        <Button variant="secondary" size="sm" className="w-fit" onClick={() => setCallbackOpen(true)}>
-          Request a callback
-        </Button>
       )}
 
       {callbackOpen && (
@@ -353,34 +348,59 @@ export function CandidateReviewModal({
         />
       )}
 
-      {/* ── Decision ── */}
-      <FormField label="Status" htmlFor="candidate-status" plainLabel>
-        <SelectInput
-          id="candidate-status"
-          disabled={!mayDecide}
-          title={mayDecide ? undefined : 'Your role cannot decide on candidates'}
-          value={candidate.status}
-          onChange={(event) =>
-            run(
-              () =>
-                mutations.setApplicationStatus.mutateAsync({
-                  applicationId: candidate.application_id,
-                  status: event.target.value as ApplicationStatus,
-                }),
-              'Could not change the status',
-            )
-          }
-        >
-          {DECISIONS.map((status) => (
-            <option key={status} value={status}>
-              {APPLICATION_STATUS_LABEL[status]}
-            </option>
-          ))}
-        </SelectInput>
-        <p className="mt-1.5 text-[12px] text-muted">
-          The talent sees this status on their audition — votes and notes stay inside your team.
-        </p>
-      </FormField>
+      {/* ── Make the call for the team (Production Spec, S‑15) ── */}
+      {(calls.length > 0 || mayRevert) && (
+        <FormField label="Make the call for the team" plainLabel>
+          <p className="mb-2 text-[12.5px] text-muted">This moves the candidate for everyone on the team.</p>
+          <div className="flex flex-wrap gap-2">
+            {calls.map((call) => (
+              <Button
+                key={call.status}
+                size="sm"
+                variant={call.status === 'not_selected' ? 'secondary' : 'primary'}
+                disabled={mutations.setApplicationStatus.isPending}
+                onClick={() => {
+                  if (call.status === 'callback') return setCallbackOpen(true)
+                  if (call.status === 'cast' && !confirmCast) return setConfirmCast(true)
+                  setConfirmCast(false)
+                  void run(
+                    () => mutations.setApplicationStatus.mutateAsync({ applicationId: candidate.application_id, status: call.status }),
+                    'Could not change the status',
+                  )
+                }}
+              >
+                {call.status === 'cast' && confirmCast ? 'Confirm: cast' : call.label}
+              </Button>
+            ))}
+            {mayRevert && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={mutations.setApplicationStatus.isPending}
+                onClick={() =>
+                  void run(
+                    () => mutations.setApplicationStatus.mutateAsync({ applicationId: candidate.application_id, status: 'under_review' }),
+                    'Could not undo this decision',
+                  )
+                }
+              >
+                Undo: back to In review
+              </Button>
+            )}
+          </div>
+          <p className="mt-1.5 text-[12px] text-muted">
+            Ratings, labels and comments stay inside your team. A pass is told to the talent only when the project ends.
+          </p>
+        </FormField>
+      )}
+
+      {callbackOpen && (
+        <RequestCallbackModal
+          applicationId={candidate.application_id}
+          talentName={candidate.name ?? 'this talent'}
+          onClose={() => setCallbackOpen(false)}
+        />
+      )}
 
       {/* L'avis de l'IA vient **après** le vote et la décision.
           Deux raisons, et la seconde compte plus que la première :

@@ -22,7 +22,7 @@ export function auditionStats(role: Pick<WallRole, 'auditions' | 'interesting'>)
 }
 
 export const INTERESTING_DEFINITION =
-  'Interesting = distinct candidates with at least one Yes or Maybe from your casting team. Human ratings only, never an Intelligence Feed™ rank.'
+  'Interesting = distinct candidates with at least one Yes or Maybe from your casting team. Human ratings only, never an Intelligence Feed rank.'
 
 /** L'image d'une audition, recadrée sans déformation ; un fond neutre sinon. */
 export function AuditionStill({
