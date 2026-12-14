@@ -69,8 +69,13 @@ describe('what a talent reads of their application', () => {
   })
 
   it('tells someone the casting ended instead of leaving them mid-ladder', () => {
-    expect(talentFacingStatus('under_review', 'closed')).toBe('castingCancelled')
     expect(talentFacingStatus('submitted', 'archived')).toBe('castingCancelled')
+    expect(talentFacingStatus('under_review', 'closed', 'archived')).toBe('castingCancelled')
+  })
+
+  it('keeps Selection quiet: submissions closed, the team still decides', () => {
+    expect(talentFacingStatus('under_review', 'closed', 'selection')).toBe('inProgress')
+    expect(talentFacingStatus('not_selected', 'closed', 'selection')).toBe('inProgress')
   })
 
   it('does not tell a pass while the casting is still open', () => {
@@ -80,7 +85,7 @@ describe('what a talent reads of their application', () => {
 
   it('leaves a settled application alone, whatever the casting did', () => {
     expect(talentFacingStatus('cast', 'closed')).toBe('cast')
-    expect(talentFacingStatus('not_selected', 'closed')).toBe('notSelected')
+    expect(talentFacingStatus('not_selected', 'closed', 'cast')).toBe('notSelected')
     expect(talentFacingStatus('withdrawn', 'archived')).toBe('withdrawn')
   })
 })
