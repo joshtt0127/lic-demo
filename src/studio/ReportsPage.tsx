@@ -246,7 +246,7 @@ export function ReportsPage() {
             {data.risks.slice(0, 6).map((risk) => (
               <li key={`${risk.roleId}-${risk.reason}`}>
                 <Link
-                  to={`/studio/casting/${risk.castingId}`}
+                  to={`/studio/casting/${risk.castingId}/review`}
                   className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0"
                 >
                   <span className="min-w-0">
@@ -274,7 +274,7 @@ export function ReportsPage() {
           {data.perCasting.map((casting) => (
             <li key={casting.id} className="rounded-field border border-line bg-card p-3">
               <div className="flex items-start justify-between gap-2">
-                <Link to={`/studio/casting/${casting.id}`} className="min-w-0">
+                <Link to={`/studio/casting/${casting.id}/review`} className="min-w-0">
                   <span className="block truncate text-[14px] font-bold text-ink">
                     {casting.projectTitle}
                   </span>
@@ -322,7 +322,7 @@ export function ReportsPage() {
                 <tr key={casting.id} className="border-b border-line/70 last:border-0">
                   <td className="px-2 py-3">
                     <Link
-                      to={`/studio/casting/${casting.id}`}
+                      to={`/studio/casting/${casting.id}/review`}
                       className="block max-w-[260px] truncate text-[14px] font-bold text-ink hover:underline"
                     >
                       {casting.projectTitle}

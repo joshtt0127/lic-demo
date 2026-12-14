@@ -349,7 +349,7 @@ export function buildOverview(
         subtitle,
         due: 'Today',
         urgent: true,
-        href: `/studio/casting/${casting.id}`,
+        href: `/studio/casting/${casting.id}/review`,
         posterUrl: poster,
         tone: 'red',
       })
@@ -363,7 +363,7 @@ export function buildOverview(
         subtitle,
         due: 'Today',
         urgent: true,
-        href: `/studio/casting/${casting.id}`,
+        href: `/studio/casting/${casting.id}/review`,
         posterUrl: poster,
         tone: 'blue',
       })
@@ -376,7 +376,7 @@ export function buildOverview(
         subtitle,
         due: 'This week',
         urgent: false,
-        href: `/studio/casting/${casting.id}`,
+        href: `/studio/casting/${casting.id}/review`,
         posterUrl: poster,
         tone: 'gold',
       })
@@ -404,7 +404,7 @@ export function buildOverview(
           subtitle,
           due: days === 0 ? 'Today' : `${days}d`,
           urgent: days <= 1,
-          href: `/studio/casting/${casting.id}`,
+          href: `/studio/casting/${casting.id}/review`,
           posterUrl: poster,
           tone: 'red',
         })
@@ -421,7 +421,7 @@ export function buildOverview(
         label: 'Submissions close',
         detail: casting.project?.title ?? casting.title,
         date: casting.deadline_at,
-        href: `/studio/casting/${casting.id}`,
+        href: `/studio/casting/${casting.id}/review`,
       })
     }
   }

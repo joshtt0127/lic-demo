@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { FormError, Spinner, TextField } from '@/components/ui'
 import { AvatarUpload } from '@/components/upload/AvatarUpload'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useOnboardingNav } from '@/features/onboarding/steps'
-import { updateProfile, upsertProductionProfile } from '@/data/repositories/profiles'
+import { getProductionProfile, updateProfile, upsertProductionProfile } from '@/data/repositories/profiles'
 import { displayName } from '@/lib/access'
 import { errorMessage } from '@/lib/supabase'
 import { hasSharedAccess } from '@/data/repositories/teamAccess'
 import { CountryField } from '../CountryField'
-import { ProductionRoleField, joinProductionRole } from '@/components/form/ProductionRoleField'
+import { ProductionRoleField, joinProductionRole, splitProductionRole } from '@/components/form/ProductionRoleField'
 
 /** Production step 1 — who you are on the production side. */
 export function ProductionIdentityStep() {
@@ -23,6 +23,15 @@ export function ProductionIdentityStep() {
     country: profile?.country ?? '',
   })
   const [role, setRole] = useState({ choice: '', other: '' })
+  // CHG‑14 : revenir sur l'étape retrouve la fonction déjà choisie.
+  useEffect(() => {
+    if (!profile) return
+    void getProductionProfile(profile.id)
+      .then((row) => {
+        if (row?.job_title) setRole((current) => (current.choice ? current : splitProductionRole(row.job_title)))
+      })
+      .catch(() => {})
+  }, [profile?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)

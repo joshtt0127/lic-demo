@@ -111,7 +111,7 @@ export function CalendarPage() {
         kind: 'deadline',
         label: 'Submissions close',
         detail: `${casting.project?.title ?? casting.title} — ${casting.title}`,
-        href: `/studio/casting/${casting.id}`,
+        href: `/studio/casting/${casting.id}/review`,
       })
     }
 

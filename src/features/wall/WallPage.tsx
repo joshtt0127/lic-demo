@@ -244,7 +244,7 @@ export function WallPage() {
 
   function chooseActor(role: WallRole) {
     if (role.auditions === 0) {
-      navigate(`/studio/casting/${role.casting_call_id}`)
+      navigate(`/studio/casting/${role.casting_call_id}/review?role=${role.role_id}`)
       return
     }
     openCastingRoom(role)

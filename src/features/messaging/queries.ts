@@ -262,7 +262,7 @@ export async function getConversationContext(
       label: role.name,
       detail: role.casting_calls?.projects?.title ?? role.casting_calls?.title ?? null,
       talentHref: '/talent/auditions',
-      studioHref: `/studio/casting/${role.casting_call_id}`,
+      studioHref: `/studio/casting/${role.casting_call_id}/review`,
     }
   }
 
@@ -283,7 +283,7 @@ export async function getConversationContext(
       label: role.name,
       detail: role.casting_calls?.projects?.title ?? role.casting_calls?.title ?? null,
       talentHref: `/talent/casting/${role.casting_call_id}`,
-      studioHref: `/studio/casting/${role.casting_call_id}`,
+      studioHref: `/studio/casting/${role.casting_call_id}/review`,
     }
   }
 
@@ -300,7 +300,7 @@ export async function getConversationContext(
       label: casting.projects?.title ?? casting.title,
       detail: casting.title,
       talentHref: `/talent/casting/${casting.id}`,
-      studioHref: `/studio/casting/${casting.id}`,
+      studioHref: `/studio/casting/${casting.id}/review`,
     }
   }
 
