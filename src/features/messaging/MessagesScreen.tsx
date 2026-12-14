@@ -128,11 +128,11 @@ export function MessagesScreen() {
           action={
             isProduction ? (
               <Link
-                to="/studio/talent"
+                to="/studio/projects"
                 className="inline-flex h-10 items-center gap-1.5 rounded-field bg-ink px-4 text-[14px] font-bold text-white"
               >
                 <Search className="h-4 w-4" />
-                Find an actor
+                My Projects
               </Link>
             ) : (
               <Link

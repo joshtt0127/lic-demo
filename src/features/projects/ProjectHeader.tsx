@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Copy, ExternalLink, Film, LayoutGrid, Pencil, RotateCcw, Square } from 'lucide-react'
+import { ArrowLeft, Copy, ExternalLink, Film, LayoutGrid, Pencil, RotateCcw, Square, UserPlus } from 'lucide-react'
 import { Button, FormError, Spinner, TextField } from '@/components/ui'
 import { EditModal } from '@/components/EditModal'
 import { useToast } from '@/components/Toast'
@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn'
 import { useProjectAccess } from './access'
 import { setupUrl, type Visibility } from './lifecycle'
 import { ProjectStatusBadges } from './VisibilityBadge'
+import { InviteTalentsModal } from '@/features/talents/InviteTalentsModal'
 
 /**
  * The casting header shared by every project screen (Production Spec, S‑14
@@ -53,6 +54,10 @@ export function ProjectHeader({
   const mayEdit = canEditProject(access)
   const visibility = casting?.visibility as Visibility | undefined
   const publicLink = `${window.location.origin}/casting/${castingId}`
+  // « Invite talents » (CHG‑18) ; ?invite=1 l'ouvre (fenêtre « is Live » de la publication).
+  // État local : la Casting Room réécrit l'URL (filtres) et effacerait ?invite.
+  const [params] = useSearchParams()
+  const [inviting, setInviting] = useState(() => params.get('invite') === '1')
   return (
     <div className="flex flex-col gap-3">
       <Link
@@ -116,6 +121,11 @@ export function ProjectHeader({
               View as talent
             </Button>
           )}
+          {project?.status === 'casting' && mayEdit && (
+            <Button variant="secondary" size="sm" icon={<UserPlus className="h-3.5 w-3.5" />} onClick={() => setInviting(true)}>
+              Invite talents
+            </Button>
+          )}
           {project && mayEdit && (
             <SubmissionsAction projectId={projectId} status={project.status} deadline={casting?.deadline_at ?? null} />
           )}
@@ -127,6 +137,7 @@ export function ProjectHeader({
           </Link>
         </div>
       </div>
+      {inviting && project && mayEdit && <InviteTalentsModal projectId={projectId} onClose={() => setInviting(false)} />}
       <nav aria-label="Project" className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map((tab) => {
           const active = here === tab.to

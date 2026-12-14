@@ -13,6 +13,7 @@ import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 
 export type AnalyticsEvent =
   | 'account_created'
+  | 'audition_invite_sent'
   | 'signed_in'
   | 'account_type_selected'
   | 'onboarding_step_completed'

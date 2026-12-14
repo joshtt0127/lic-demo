@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import {
   Bell,
@@ -9,10 +9,8 @@ import {
   Home,
   Inbox,
   Plus,
-  Search,
   Settings,
   TrendingUp,
-  UserRound,
   Users,
 } from 'lucide-react'
 import { Logo } from '@/components/ui'
@@ -22,6 +20,7 @@ import { FrozenOutlet, PageTransition } from '@/components/PageTransition'
 import { UserMenu } from '@/components/UserMenu'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useCurrentOrganization } from '@/features/organizations/queries'
+import { GlobalSearch } from './GlobalSearch'
 import { useUnreadCounts } from '@/features/notifications/queries'
 import { useLiveMessaging } from '@/features/messaging/useLiveMessaging'
 import { can, ORG_ROLE_LABEL } from '@/lib/access'
@@ -42,18 +41,15 @@ export function StudioLayout() {
     const active = mobileNav.current?.querySelector<HTMLElement>('a[aria-current="page"]')
     active?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [location.pathname])
-  const navigate = useNavigate()
   const { profile } = useAuth()
   const { organization } = useCurrentOrganization(profile?.id)
   const unread = useUnreadCounts(profile?.id)
   useLiveMessaging(profile?.id)
-  const [search, setSearch] = useState('')
 
   const nav = [
     { to: '/studio', label: 'Home', icon: Home, end: true, badge: 0 },
     { to: '/studio/casting-calls', label: 'Casting calls', icon: Clapperboard, badge: 0 },
     { to: '/studio/projects', label: 'Projects', icon: FolderOpen, badge: 0 },
-    { to: '/studio/talent', label: 'Talent Recruiter', icon: UserRound, badge: 0 },
     {
       to: '/studio/messages',
       label: 'Inbox',
@@ -138,34 +134,8 @@ export function StudioLayout() {
 
             {/* On a phone the field would be a slit; the icon goes to the
                 search page instead. */}
-            <Link
-              to="/studio/talent"
-              aria-label="Search talent"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-field border border-line bg-card text-muted sm:hidden"
-            >
-              <Search className="h-[18px] w-[18px]" />
-            </Link>
 
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                const query = search.trim()
-                navigate(query ? `/studio/talent?q=${encodeURIComponent(query)}` : '/studio/talent')
-              }}
-              className="relative mx-auto hidden h-12 w-full min-w-0 max-w-[840px] items-center sm:flex"
-            >
-              <Search className="pointer-events-none absolute left-4 h-[18px] w-[18px] text-muted" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search for talent, project, role…"
-                aria-label="Search talent"
-                className="h-12 w-full rounded-field border border-line bg-card pl-12 pr-16 text-[15px] text-ink outline-none transition-colors placeholder:text-muted hover:border-ink/20 focus:border-ink/30"
-              />
-              <kbd className="pointer-events-none absolute right-3 hidden rounded-[9px] border border-line bg-paper px-1.5 py-1 font-mono text-[10px] text-muted sm:block">
-                ⌘K
-              </kbd>
-            </form>
+            <GlobalSearch orgId={organization?.id} />
 
             <Link
               to="/studio/notifications"

@@ -167,11 +167,11 @@ export const router = createBrowserRouter([
             path: 'projects/:projectId/wall',
             lazy: freshChunk(async () => ({ Component: (await import('./features/wall/WallPage')).WallPage })),
           },
+          // Talent Recruiter retiré (CHG‑11) : la recherche globale ouvre le profil.
+          { path: 'talent', element: <Navigate to="/studio" replace /> },
           {
-            path: 'talent',
-            lazy: freshChunk(async () => ({
-              Component: (await import('./studio/TalentRecruiterPage')).TalentRecruiterPage,
-            })),
+            path: 'projects/:projectId/open',
+            lazy: freshChunk(async () => ({ Component: (await import('./studio/ProjectOpen')).ProjectOpen })),
           },
           {
             path: 'talent/:profileId',
@@ -213,7 +213,7 @@ export const router = createBrowserRouter([
           // The old fixture dashboard lived here; the casting list is its real
           // equivalent, and a casting call has its own dashboard.
           { path: 'dashboard', element: <Navigate to="/studio/casting-calls" replace /> },
-          { path: 'search', element: <Navigate to="/studio/talent" replace /> },
+          { path: 'search', element: <Navigate to="/studio" replace /> },
           { path: '*', element: <Navigate to="/studio" replace /> },
         ],
       },

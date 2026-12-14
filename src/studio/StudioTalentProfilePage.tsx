@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { MessageTalentModal } from "@/features/messaging/MessageTalentModal";
-import { InviteToCastingModal } from "@/studio/InviteToCastingModal";
+import { InviteTalentsModal } from "@/features/talents/InviteTalentsModal";
 import { useCurrentOrganization } from "@/features/organizations/queries";
 import { can } from "@/lib/access";
 import { useTalentProfile } from "@/features/talent/queries";
@@ -65,10 +65,10 @@ export function StudioTalentProfilePage() {
           {errorMessage(talent.error, "This profile is not available")}
         </FormError>
         <Link
-          to="/studio/talent"
+          to="/studio"
           className="text-sm font-semibold text-link hover:underline"
         >
-          Back to talent search
+          Back to Home
         </Link>
       </div>
     );
@@ -94,7 +94,7 @@ export function StudioTalentProfilePage() {
   return (
     <div className="mx-auto flex w-full max-w-[900px] flex-col gap-5">
       <button
-        onClick={() => navigate("/studio/talent")}
+        onClick={() => navigate(-1)}
         className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-ink"
       >
         <ArrowLeft className="h-4 w-4" />
@@ -141,7 +141,7 @@ export function StudioTalentProfilePage() {
 
         {/* Inviter sur un casting sur invitation : c'est ce qui rend cette
             visibilité utilisable depuis l'annuaire. */}
-        {can(organization?.role, "casting:publish") && (
+        {profileId && (
           <Button
             variant="secondary"
             size="sm"
@@ -149,7 +149,7 @@ export function StudioTalentProfilePage() {
             icon={<Ticket className="h-4 w-4" />}
             onClick={() => setInviting(true)}
           >
-            Invite to a casting
+            Invite to a role
           </Button>
         )}
 
@@ -167,10 +167,9 @@ export function StudioTalentProfilePage() {
         )}
       </Card>
 
-      {inviting && profileId && organization?.id && (
-        <InviteToCastingModal
-          talent={{ id: profileId, name }}
-          orgId={organization.id}
+      {inviting && profileId && (
+        <InviteTalentsModal
+          talent={{ id: profileId, name, avatarUrl: profile.avatar_url }}
           onClose={() => setInviting(false)}
         />
       )}

@@ -53,6 +53,7 @@ import type {
 import type { RoleInput } from '@/data/repositories/castings'
 import { RoleForm } from './NewCastingPage'
 import { ProjectTeamTab } from '@/features/projects/ProjectTeamTab'
+import { InviteTalentsModal } from '@/features/talents/InviteTalentsModal'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { publishRole } from '@/data/repositories/projectLifecycle'
 import { EditCastingModal } from '@/studio/EditCastingModal'
@@ -121,6 +122,7 @@ export function CastingDashboardPage() {
   // La base dit si la vérification est exigée (réglage `require_verified_org`) :
   // tant que la réponse n'est pas arrivée, on ne bloque pas le bouton.
   const mayManageRoles = can(organization?.role, 'role:manage')
+  const [inviteRole, setInviteRole] = useState<string | null>(null)
   const mayMessage = can(organization?.role, 'message:send')
 
   const [reviewing, setReviewing] = useState<CandidateViewRow | null>(null)
@@ -600,6 +602,7 @@ export function CastingDashboardPage() {
             />
           ) : (
             <RolesTable
+              onInvite={mayManageRoles && data.status === 'published' ? (role) => setInviteRole(role.id) : undefined}
               onPublish={
                 mayManageRoles && data.status !== 'draft'
                   ? (role) =>
@@ -716,6 +719,9 @@ export function CastingDashboardPage() {
       )}
 
       {/* ── Team ── */}
+      {inviteRole && (
+        <InviteTalentsModal projectId={data.project_id} roleId={inviteRole} onClose={() => setInviteRole(null)} />
+      )}
       {tab === 'team' && <ProjectTeamTab projectId={data.project_id} orgId={organization?.id} />}
 
       {/* ── Activity ── */}
@@ -825,6 +831,7 @@ function RolesTable({
   onOpen,
   auditionsHref,
   onPublish,
+  onInvite,
 }: {
   roles: RoleRow[]
   perRole: Map<string, CandidateViewRow[]>
@@ -840,9 +847,26 @@ function RolesTable({
   auditionsHref?: (role: RoleRow) => string
   /** Un rôle Draft d'un projet publié : invisible des talents jusqu'à « Publish role » (CHG‑12). */
   onPublish?: (role: RoleRow) => void
+  /** Tab Roles : « Invite talents », rôle prérempli (CHG‑18). */
+  onInvite?: (role: RoleRow) => void
 }) {
   const draftBadge = (role: RoleRow) =>
-    role.published_at ? null : (
+    role.published_at ? (
+      onInvite ? (
+        <span className="mt-1 flex">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onInvite(role)
+            }}
+            className="text-[12px] font-semibold text-link hover:underline"
+          >
+            Invite talents
+          </button>
+        </span>
+      ) : null
+    ) : (
       <span className="mt-1 flex flex-wrap items-center gap-1.5">
         <Tag>Draft</Tag>
         {onPublish && (

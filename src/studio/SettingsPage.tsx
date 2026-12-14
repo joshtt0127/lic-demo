@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { SegmentedControl } from '@/components/form/SegmentedControl'
+import { MessageTemplates } from '@/features/talents/MessageTemplates'
 import { Building2, KeyRound, LogOut, Upload, User } from 'lucide-react'
 import {
   Button,
@@ -41,6 +44,8 @@ export function SettingsPage() {
   const { organization, isLoading } = useCurrentOrganization(profile?.id)
   const orgMutations = useOrganizationMutations(profile?.id)
   const media = useMediaMutations(profile?.id)
+  const [params, setParams] = useSearchParams()
+  const settingsTab = params.get('tab') === 'templates' ? 'templates' : 'general'
 
   const [me, setMe] = useState({
     firstName: profile?.first_name ?? '',
@@ -176,6 +181,21 @@ export function SettingsPage() {
         </p>
       </header>
 
+      {organization && profile && (
+        <SegmentedControl
+          value={settingsTab}
+          onChange={(next) => next && setParams(next === 'general' ? {} : { tab: next }, { replace: true })}
+          options={[
+            { value: 'general', label: 'General' },
+            { value: 'templates', label: 'Templates' },
+          ]}
+        />
+      )}
+
+      {settingsTab === 'templates' && organization && profile ? (
+        <MessageTemplates orgId={organization.id} profileId={profile.id} />
+      ) : (
+      <>
       {error && <FormError>{error}</FormError>}
 
       {/* ── You ── */}
@@ -395,6 +415,8 @@ export function SettingsPage() {
           Sign out
         </Button>
       </Card>
+      </>
+      )}
     </div>
   )
 }

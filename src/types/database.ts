@@ -287,6 +287,17 @@ export type ProjectInviteRow = {
   created_at: string
 }
 
+export type MessageTemplateKind = 'invite' | 'callback' | 'cast' | 'rejection' | 'project_ended'
+
+/** Settings > Templates (S‑26) : un message automatique par organisation et par sorte. */
+export type MessageTemplateRow = {
+  org_id: string
+  kind: MessageTemplateKind
+  body: string
+  updated_by: string | null
+  updated_at: string
+}
+
 export type ProjectRow = {
   id: string
   org_id: string
@@ -1089,6 +1100,7 @@ export type Database = {
       wall_scenarios: Writable<WallScenarioRow, 'project_id' | 'name'>
       tape_stills: Writable<TapeStillRow, 'self_tape_id' | 'org_id' | 'path'>
       project_invites: Writable<ProjectInviteRow, 'project_id' | 'email'>
+      message_templates: Writable<MessageTemplateRow, 'org_id' | 'kind' | 'body'>
     }
     Views: {
       v_candidates: ReadOnly<CandidateViewRow>
@@ -1260,6 +1272,14 @@ export type Database = {
       leave_project: {
         Args: { p_project: string }
         Returns: void
+      }
+      invite_talents: {
+        Args: { p_project: string; p_role: string; p_talents: string[]; p_emails: string[]; p_message: string }
+        Returns: Record<string, unknown> | null
+      }
+      template_text: {
+        Args: { p_org: string; p_kind: string; p_project: string; p_role: string; p_talent: string }
+        Returns: string
       }
       remove_org_member: {
         Args: { p_org: string; p_profile: string }
