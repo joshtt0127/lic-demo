@@ -197,6 +197,19 @@ export function CastingRoomPage() {
   const sections = useMemo(() => sortQueue(filtered, sort, dir, LANES), [filtered, sort, dir])
   const ordered = useMemo(() => sections.flatMap((section) => section.items), [sections])
 
+  // ?watch=<application> : le Command Center ouvre le player sur une audition précise
+  // (un désaccord d'équipe, par exemple). Une seule fois, puis le paramètre s'efface.
+  const watchTarget = params.get('watch')
+  useEffect(() => {
+    if (!watchTarget || watching) return
+    const pool = ordered.some((item) => item.application_id === watchTarget) ? ordered : all
+    const index = pool.findIndex((item) => item.application_id === watchTarget)
+    if (index < 0) return
+    setWatching({ items: pool, index })
+    setParam('watch', null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchTarget, ordered, all])
+
   const pages = Math.max(1, Math.ceil(ordered.length / pageSize))
   const safePage = Math.min(page, pages - 1)
   const pageItems = useMemo(() => ordered.slice(safePage * pageSize, (safePage + 1) * pageSize), [ordered, safePage, pageSize])
@@ -388,14 +401,6 @@ export function CastingRoomPage() {
     } catch (assignError) {
       setError(errorMessage(assignError, 'Could not assign these auditions'))
     }
-  }
-
-  const assigneeOf = (applicationId: string) => {
-    if (solo) return null
-    const id = assignments.data?.[applicationId]
-    if (!id) return null
-    const member = memberById.get(id)
-    return { name: member?.name ?? 'A teammate', avatar: member?.avatarUrl ?? undefined, isMe: id === profile?.id }
   }
 
   const selectedItems = ordered.filter((item) => selected.has(item.application_id))
@@ -649,9 +654,8 @@ export function CastingRoomPage() {
               selected={selected.has(item.application_id)}
               selectable
               active={cursor === item.application_id}
-              labels={labelsOf(item.application_id)}
               ratings={ratingsOf(item)}
-              assignee={assigneeOf(item.application_id)}
+              roleSelected={roleId !== 'all'}
               views={views.data?.[item.application_id] ?? 0}
               comments={comments.data?.[item.application_id] ?? 0}
               onToggle={() => toggleSelected(item.application_id)}
@@ -671,9 +675,8 @@ export function CastingRoomPage() {
               tape={tapes.data?.[item.application_id]}
               selected={selected.has(item.application_id)}
               selectable
-              labels={labelsOf(item.application_id)}
               ratings={ratingsOf(item)}
-              assignee={assigneeOf(item.application_id)}
+              roleSelected={roleId !== 'all'}
               views={views.data?.[item.application_id] ?? 0}
               comments={comments.data?.[item.application_id] ?? 0}
               onToggle={() => toggleSelected(item.application_id)}

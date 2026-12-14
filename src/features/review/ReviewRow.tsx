@@ -1,12 +1,8 @@
 import { AddToPlaylist } from '@/features/review/playlists'
 import { forwardRef, useRef } from 'react'
 import { Check, Film, Play, Sparkles } from 'lucide-react'
-import { Avatar } from '@/components/ui'
-import { relativeTime } from '@/lib/format'
 import { cn } from '@/lib/cn'
-import type { ReviewLabelRow } from '@/types/database'
 import { CommentBubble, StatusViews, TeamInitials, type TeamRating } from './AuditionMeta'
-import { LabelChips } from './LabelPicker'
 import { formatSeconds } from './ReviewCard'
 import { isDecided, type QueueItem } from './sort'
 import type { QueueTape } from './queries'
@@ -25,10 +21,10 @@ export const ReviewRow = forwardRef<
     selected: boolean
     selectable: boolean
     active: boolean
-    labels: ReviewLabelRow[]
-    /** Null in Solo: ratings and assignment are hidden. */
+    /** Null in Solo: ratings are hidden. */
     ratings: TeamRating[] | null
-    assignee: { name: string; avatar: string | undefined; isMe: boolean } | null
+    /** A role is chosen: talent large, character below. All roles: the reverse. */
+    roleSelected: boolean
     views: number
     comments: number
     onToggle: () => void
@@ -37,15 +33,13 @@ export const ReviewRow = forwardRef<
     onFocusRow: () => void
   }
 >(function ReviewRow(
-  { item, tape, selected, selectable, active, labels, ratings, assignee, views, comments, onToggle, onOpen, onComments, onFocusRow },
+  { item, tape, selected, selectable, active, ratings, roleSelected, views, comments, onToggle, onOpen, onComments, onFocusRow },
   ref,
 ) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const decided = isDecided(item.status)
   const firstTime = (item.feed?.reasons ?? []).some((reason) => reason.code === 'new_to_you')
   const duration = formatSeconds(tape?.durationSeconds)
-  const age =
-    item.playing_age_min != null && item.playing_age_max != null ? `${item.playing_age_min}–${item.playing_age_max}` : null
 
   // Survol : aperçu muet, comme dans un banc de montage.
   const preview = (play: boolean) => {
@@ -143,33 +137,23 @@ export const ReviewRow = forwardRef<
 
         {/* character + talent, status + views, team */}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[12px] font-semibold uppercase tracking-label text-muted">{item.role_name}</p>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                onOpen()
-              }}
-              className="truncate text-left text-[14.5px] font-bold text-ink hover:underline"
-            >
-              {item.name}
-            </button>
+          {/* Noms (Rules, « A row ») : en All roles le personnage en gros, le talent dessous ;
+              un rôle choisi, l'inverse. Rien d'autre : ni ville, ni âge, ni date. */}
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onOpen()
+            }}
+            className="block max-w-full truncate text-left text-[14.5px] font-bold text-ink hover:underline"
+          >
+            {roleSelected ? item.name : item.role_name}
+          </button>
+          <p className="truncate text-[12.5px] text-muted">{roleSelected ? item.role_name : item.name}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11.5px]">
             <StatusViews status={item.status} views={views} />
-          </div>
-          <p className="mt-0.5 truncate text-[12.5px] text-muted">
-            {[item.city, age, item.submitted_at ? relativeTime(item.submitted_at) : null].filter(Boolean).join(' · ')}
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-            {ratings && <TeamInitials ratings={ratings} />}
+            {ratings && <TeamInitials ratings={ratings} ratedOnly />}
             <CommentBubble count={comments} onOpen={onComments} />
-            <LabelChips labels={labels} max={2} />
-            {assignee && (
-              <span className="inline-flex items-center gap-1 text-muted">
-                <Avatar src={assignee.avatar} name={assignee.name} size="xs" />
-                {assignee.isMe ? <strong className="text-ink">You</strong> : assignee.name}
-              </span>
-            )}
           </div>
         </div>
 

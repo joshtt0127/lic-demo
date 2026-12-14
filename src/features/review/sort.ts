@@ -53,8 +53,14 @@ export function parseSortMode(value: string | null): SortMode {
 }
 
 /** Never rated by this team: the Discovery lane. Everything else is in the Intelligence Feed. */
+/**
+ * Discovery = jamais évalué par l'équipe (CHG‑21). Une audition que le moteur
+ * n'a pas encore vue (envoyée à l'instant) et que personne n'a notée en fait
+ * partie : elle ne va jamais dans l'Intelligence Feed sans raison.
+ */
 export function inDiscovery(item: QueueItem): boolean {
-  return item.feed?.band === 'discovery'
+  if (item.feed) return item.feed.band === 'discovery'
+  return item.good_count + item.maybe_count + item.no_count === 0 && ['submitted', 'viewed', 'under_review'].includes(item.status)
 }
 
 const BAND_ORDER: AttentionBand[] = ['priority', 'discovery', 'all']
@@ -98,7 +104,7 @@ export function sortQueue(
     // qu'il ne connaît pas encore (envoyée à l'instant) va en « All », jamais
     // devant une autre sans raison. Discovery a son propre ordre.
     return BAND_ORDER.filter((band) => band !== 'discovery').map((band) => {
-      const inBand = items.filter((item) => (item.feed?.band ?? 'all') === band)
+      const inBand = items.filter((item) => !inDiscovery(item) && (item.feed?.band ?? 'all') === band)
       inBand.sort(byRank)
       return { key: band, band, title: bandLabels[band].title, description: bandLabels[band].description, items: inBand }
     }).filter((section) => section.items.length > 0)

@@ -114,6 +114,7 @@ export function ProjectTeamTab({ projectId, orgId, teamMode }: { projectId: stri
                     {member.isAdmin && <Tag>Project Admin</Tag>}
                     {guest && <Tag tone="cream">Guest</Tag>}
                   </span>
+                  {member.jobTitle && <span className="block text-[12.5px] text-muted">{member.jobTitle}</span>}
                 </span>
                 {mayManage && !me ? (
                   <SelectInput

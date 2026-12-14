@@ -51,7 +51,7 @@ export function ProjectsPage() {
   const mutations = useStudioMutations(organization?.id, profile?.id)
   const [params] = useSearchParams()
   const [prefs, setPrefs] = useState(() => {
-    const saved = readPrefs()
+    const saved = readPrefs(profile?.id)
     const asked = params.get('sort') as SortKey | null
     return asked && asked in SORT_LABEL ? { ...saved, sort: asked } : saved
   })
@@ -60,7 +60,7 @@ export function ProjectsPage() {
   const update = (next: Partial<typeof prefs>) => {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
-    writePrefs(merged)
+    writePrefs(profile?.id, merged)
   }
 
   const [editing, setEditing] = useState<ProjectRow | null>(null)

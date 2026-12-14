@@ -550,6 +550,7 @@ export function WatchMode({
                     {note.author_id === profile?.id
                       ? 'You'
                       : [note.author?.first_name, note.author?.last_name].filter(Boolean).join(' ') || 'A teammate'}
+                    {note.author?.job_title && <span className="font-normal text-white/45"> · {note.author.job_title}</span>}
                     {' · '}
                     {new Date(note.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                   </span>

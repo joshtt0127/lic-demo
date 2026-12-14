@@ -62,6 +62,8 @@ export type ProjectTeamMember = {
   avatarUrl: string | null
   role: ProjectRole
   isAdmin: boolean
+  /** CHG‑14 : la fonction choisie à l'onboarding (Casting Director, Producer…). */
+  jobTitle: string | null
 }
 
 function initialsOf(first: string | null | undefined, last: string | null | undefined): string {
@@ -73,7 +75,7 @@ function initialsOf(first: string | null | undefined, last: string | null | unde
 export async function listProjectTeam(projectId: string): Promise<ProjectTeamMember[]> {
   const { data, error } = await supabase
     .from('project_members')
-    .select('profile_id, project_role, is_project_admin, created_at, profiles!project_members_profile_id_fkey ( first_name, last_name, avatar_url )')
+    .select('profile_id, project_role, is_project_admin, created_at, profiles!project_members_profile_id_fkey ( first_name, last_name, avatar_url, production_profiles ( job_title ) )')
     .eq('project_id', projectId)
     .order('created_at', { ascending: true })
   if (error) throw error
@@ -81,7 +83,16 @@ export async function listProjectTeam(projectId: string): Promise<ProjectTeamMem
     profile_id: string
     project_role: ProjectRole
     is_project_admin: boolean
-    profiles: { first_name: string | null; last_name: string | null; avatar_url: string | null } | null
+    profiles: {
+      first_name: string | null
+      last_name: string | null
+      avatar_url: string | null
+      production_profiles: { job_title: string | null } | { job_title: string | null }[] | null
+    } | null
+  }
+  const jobOf = (row: Row) => {
+    const pp = row.profiles?.production_profiles
+    return (Array.isArray(pp) ? pp[0]?.job_title : pp?.job_title) ?? null
   }
   return ((data ?? []) as unknown as Row[]).map((row) => ({
     profileId: row.profile_id,
@@ -90,6 +101,7 @@ export async function listProjectTeam(projectId: string): Promise<ProjectTeamMem
     avatarUrl: row.profiles?.avatar_url ?? null,
     role: row.project_role,
     isAdmin: row.is_project_admin,
+    jobTitle: jobOf(row),
   }))
 }
 

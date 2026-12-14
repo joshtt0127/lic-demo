@@ -3,6 +3,8 @@ import { Camera, Trash2, Upload, Video } from 'lucide-react'
 import { Button, Spinner } from '@/components/ui'
 import { EditModal } from '@/components/EditModal'
 import { useAuth } from '@/features/auth/AuthProvider'
+import { useT } from '@/lib/i18n'
+import { PhotoCropper } from './PhotoCropper'
 import { FileDropzone, UploadProgress } from '@/components/upload/FileDropzone'
 import { useMediaMutations, useUpdateAccountProfile } from '@/features/talent/queries'
 import { track } from '@/lib/analytics'
@@ -59,14 +61,24 @@ export function AvatarUpload({
 
   const busy = percent !== null || updateProfile.isPending
   const { user } = useAuth()
+  const t = useT()
   const [camera, setCamera] = useState(false)
+  const [cropping, setCropping] = useState<{ file: File; source: PhotoSource } | null>(null)
+  const [fromGravatar, setFromGravatar] = useState(false)
 
-  // Gravatar d'office : une seule fois, et seulement sans photo.
+  // Gravatar d'office : une seule fois, seulement sans photo, et jamais après
+  // qu'on l'a retirée (sinon « Remove photo » ne tiendrait pas une visite).
+  const declinedKey = `lic:gravatar-declined:${profileId}`
   const triedGravatar = useRef(false)
   useEffect(() => {
     if (avatarUrl || !user?.email || triedGravatar.current) return
     triedGravatar.current = true
-    void gravatarFile(user.email).then((file) => file && handleFile(file, 'gravatar'))
+    if (localStorage.getItem(declinedKey)) return
+    void gravatarFile(user.email).then(async (file) => {
+      if (!file) return
+      await handleFile(file, 'gravatar')
+      setFromGravatar(true)
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [avatarUrl, user?.email])
 
@@ -74,7 +86,7 @@ export function AvatarUpload({
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
       const file = [...(event.clipboardData?.files ?? [])].find((item) => item.type.startsWith('image/'))
-      if (file && !busy) void handleFile(file, 'paste')
+      if (file && !busy && !cropping) setCropping({ file, source: 'paste' })
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
@@ -100,6 +112,8 @@ export function AvatarUpload({
     setError(null)
     try {
       await updateProfile.mutateAsync({ avatar_url: null })
+      localStorage.setItem(declinedKey, '1')
+      setFromGravatar(false)
     } catch (removeError) {
       setError(errorMessage(removeError, 'Could not remove your photo'))
     }
@@ -123,8 +137,8 @@ export function AvatarUpload({
 
         <FileDropzone
           kind="avatar"
-          ariaLabel="Upload a profile photo"
-          onFile={handleFile}
+          ariaLabel={t('photo.uploadAria')}
+          onFile={(file) => setCropping({ file, source: 'upload' })}
           onError={setError}
           disabled={busy}
           bare
@@ -133,7 +147,7 @@ export function AvatarUpload({
           <span className="flex w-full flex-col items-center gap-1 rounded-field bg-[#F1F0EB] px-6 py-5 transition-colors hover:bg-[#EAE8E2]">
             <span className="inline-flex items-center gap-2 text-[15px] font-bold text-ink">
               <Upload className="h-[18px] w-[18px]" />
-              {avatarUrl ? 'Replace photo' : 'Upload a photo'}
+              {avatarUrl ? t('photo.replace') : t('photo.upload')}
             </span>
             <span className="text-[13px] text-muted">{RULES.avatar.label}</span>
           </span>
@@ -142,10 +156,23 @@ export function AvatarUpload({
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="secondary" icon={<Video className="h-3.5 w-3.5" />} disabled={busy} onClick={() => setCamera(true)}>
-          Take a photo
+          {t('photo.take')}
         </Button>
-        <span className="text-[12.5px] text-muted">or drop or paste an image</span>
+        <span className="text-[12.5px] text-muted">{t('photo.orDrop')}</span>
       </div>
+      {fromGravatar && <p className="text-[12.5px] text-muted">{t('photo.gravatar')}</p>}
+
+      {cropping && (
+        <PhotoCropper
+          file={cropping.file}
+          onCancel={() => setCropping(null)}
+          onDone={(cropped) => {
+            const source = cropping.source
+            setCropping(null)
+            void handleFile(cropped, source)
+          }}
+        />
+      )}
 
       {camera && (
         <CameraCapture
@@ -167,7 +194,7 @@ export function AvatarUpload({
           className="inline-flex h-9 items-center gap-1.5 self-start rounded-btn px-2 text-[13px] font-medium text-muted transition-colors hover:bg-signal-no/10 hover:text-signal-no"
         >
           <Trash2 className="h-3.5 w-3.5" />
-          Remove photo
+          {t('photo.remove')}
         </button>
       )}
     </div>
@@ -176,6 +203,7 @@ export function AvatarUpload({
 
 /** « Take a photo » : la caméra du téléphone ou la webcam, une image, et c'est tout. */
 function CameraCapture({ onClose, onPhoto }: { onClose: () => void; onPhoto: (file: File) => void }) {
+  const t = useT()
   const video = useRef<HTMLVideoElement>(null)
   const [error, setError] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
@@ -191,7 +219,7 @@ function CameraCapture({ onClose, onPhoto }: { onClose: () => void; onPhoto: (fi
           void video.current.play().then(() => setReady(true))
         }
       })
-      .catch(() => setError('The camera is not available. Allow it in your browser, or upload a photo.'))
+      .catch(() => setError(t('photo.cameraOff')))
     return () => stream?.getTracks().forEach((track) => track.stop())
   }, [])
 
@@ -210,7 +238,7 @@ function CameraCapture({ onClose, onPhoto }: { onClose: () => void; onPhoto: (fi
   }
 
   return (
-    <EditModal open title="Take a photo" onClose={onClose}>
+    <EditModal open title={t('photo.take')} onClose={onClose}>
       <div className="flex flex-col items-center gap-4">
         {error ? (
           <p className="text-sm text-signal-no">{error}</p>
@@ -219,10 +247,10 @@ function CameraCapture({ onClose, onPhoto }: { onClose: () => void; onPhoto: (fi
         )}
         <div className="flex gap-2">
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('photo.cancel')}
           </Button>
           <Button onClick={shoot} disabled={!ready} icon={<Camera className="h-4 w-4" />}>
-            Take photo
+            {t('photo.shoot')}
           </Button>
         </div>
       </div>

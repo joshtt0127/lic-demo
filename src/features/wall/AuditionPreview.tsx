@@ -176,7 +176,8 @@ export function AuditionPreview({
                     <Avatar src={comment.author?.avatar_url ?? undefined} name={personName(comment.author)} size="sm" />
                     <div className="min-w-0">
                       <p className="text-[12px] text-muted">
-                        <span className="font-semibold text-ink">{personName(comment.author)}</span> · {relativeTime(comment.at)}
+                        <span className="font-semibold text-ink">{personName(comment.author)}</span>
+                        {comment.author && 'job_title' in comment.author && comment.author.job_title ? ` · ${comment.author.job_title}` : ''} · {relativeTime(comment.at)}
                         {comment.vote ? ` · ${VOTE[comment.vote].label}` : ''}
                       </p>
                       <p className="mt-0.5 whitespace-pre-line text-[13.5px] leading-relaxed text-ink">{comment.body}</p>

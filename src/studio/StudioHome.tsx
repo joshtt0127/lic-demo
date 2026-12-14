@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight, AudioLines, ChevronRight, Clapperboard, Pin, Play, Sparkles } from 'lucide-react'
 import { Card, FormError, SelectInput } from '@/components/ui'
 import { Skeleton } from '@/components/Skeleton'
 import { EmptyState } from '@/components/EmptyState'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useCurrentOrganization } from '@/features/organizations/queries'
-import { IntelligenceLive } from '@/studio/IntelligenceLive'
+import { track } from '@/lib/analytics'
 import { useMyProjects } from '@/features/studio/queries'
 import {
   SORT_LABEL,
@@ -36,9 +36,10 @@ import { PosterImage } from '@/components/PosterImage'
  */
 export function StudioHome() {
   const { profile } = useAuth()
-  const { organization, isLoading: orgLoading } = useCurrentOrganization(profile?.id)
+  const { isLoading: orgLoading } = useCurrentOrganization(profile?.id)
   const projects = useMyProjects(profile?.id)
-  const [prefs, setPrefs] = useState(readPrefs)
+  const [prefs, setPrefs] = useState(() => readPrefs(profile?.id))
+  useEffect(() => setPrefs(readPrefs(profile?.id)), [profile?.id])
   const [orgFilter, setOrgFilter] = useState('')
 
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
@@ -64,6 +65,7 @@ export function StudioHome() {
   const toReview = visible.reduce((total, item) => total + item.toReview, 0)
   const callbacks = visible.reduce((total, item) => total + item.callbacks, 0)
   const firstUse = all.length === 0
+  const attentionFirst = attention.length > Math.min(visible.length, 5)
   const agenda = visible
     .filter((item) => item.casting.deadline_at && new Date(item.casting.deadline_at) >= new Date())
     .sort((a, b) => (a.casting.deadline_at ?? '').localeCompare(b.casting.deadline_at ?? ''))
@@ -71,7 +73,7 @@ export function StudioHome() {
   const update = (next: Partial<typeof prefs>) => {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
-    writePrefs(merged)
+    writePrefs(profile?.id, merged)
   }
 
   return (
@@ -92,25 +94,12 @@ export function StudioHome() {
         </div>
       </header>
 
+      {/* L'assistant IA, en haut de la page dès le Q1 : en aperçu jusqu'au Q3 (CHG‑19). */}
+      <AssistantPreview />
+
       {projects.error && <FormError>{errorMessage(projects.error, 'Could not load your projects')}</FormError>}
 
       <SessionCard loading={false} tapes={toReview} callbacks={callbacks} action={action} firstUse={firstUse} />
-
-      <AssistantPreview />
-
-      {organization && (
-        <IntelligenceLive
-          orgId={organization.id}
-          castings={visible.map((item) => ({
-            casting: item.casting,
-            submissions: item.submissions,
-            newSubmissions: item.newCount,
-            tapesToReview: item.toReview,
-            callbacks: item.callbacks,
-            shortlisted: item.shortlisted,
-          }))}
-        />
-      )}
 
       {/* ── Tri, épingles, organisation ── */}
       {!firstUse && (
@@ -139,8 +128,9 @@ export function StudioHome() {
       )}
 
       {/* ── Two columns ── */}
+      {/* Q1 : la carte la plus chargée passe en grand (Dynamic Sizing, règle simple). */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <Card className="flex min-w-0 flex-col gap-4">
+        <Card className={cn('flex min-w-0 flex-col gap-4', attentionFirst && 'lg:order-2')} data-size={attentionFirst ? 'regular' : 'large'}>
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-display text-[19px] font-bold text-ink">Your castings</h2>
             <Link
@@ -179,7 +169,7 @@ export function StudioHome() {
           )}
         </Card>
 
-        <Card className="flex min-w-0 flex-col gap-4">
+        <Card className={cn('flex min-w-0 flex-col gap-4', attentionFirst && 'lg:order-1')} data-size={attentionFirst ? 'large' : 'regular'}>
           <h2 className="flex items-center gap-2 whitespace-nowrap font-display text-[17px] font-bold text-ink sm:text-[19px]">
             Needs your attention
             {attention.length > 0 && (
@@ -210,6 +200,7 @@ export function StudioHome() {
       </div>
 
       <PreviewBlocks />
+      <IntelligenceLivePreview />
 
       {/* ── Coming up ── */}
       {agenda.length > 0 && (
@@ -322,6 +313,7 @@ function SessionCard({
         <div className="mt-7 flex flex-wrap items-center gap-2.5">
           <Link
             to={action.href}
+            onClick={() => track('command_center_item_opened', { item: 'review_tapes', action: action.kind })}
             className="inline-flex h-12 items-center gap-2 rounded-field bg-ink px-5 text-[14px] font-bold text-white transition-colors hover:bg-ink/90"
           >
             <Play className="h-4 w-4" />
@@ -345,7 +337,11 @@ function CastingRow({ item, pinned, onPin }: { item: ProjectSummary; pinned: boo
   const tone: keyof typeof DOT_TONE = item.newCount > 0 ? 'red' : item.status === 'casting' ? 'blue' : 'grey'
   return (
     <li className="flex items-center gap-2 py-3 first:pt-0">
-      <Link to={item.status === 'draft' ? `/studio/projects/${item.projectId}/open` : roomUrl(item)} className="group flex min-w-0 flex-1 items-center gap-4">
+      <Link
+        to={item.status === 'draft' ? `/studio/projects/${item.projectId}/open` : roomUrl(item)}
+        onClick={() => track('command_center_item_opened', { item: 'casting', project_id: item.projectId })}
+        className="group flex min-w-0 flex-1 items-center gap-4"
+      >
         <span className="h-11 w-11 shrink-0 overflow-hidden rounded-btn bg-line">
           {casting.project?.poster_url && <PosterImage src={casting.project.poster_url} />}
         </span>
@@ -380,7 +376,11 @@ function CastingRow({ item, pinned, onPin }: { item: ProjectSummary; pinned: boo
 function AttentionRow({ line }: { line: AttentionLine }) {
   return (
     <li>
-      <Link to={line.href} className="group flex items-center gap-4 py-3 first:pt-0">
+      <Link
+        to={line.href}
+        onClick={() => track('command_center_item_opened', { item: 'attention', line: line.id.split('-')[0] })}
+        className="group flex items-center gap-4 py-3 first:pt-0"
+      >
         <span className={cn('h-2 w-2 shrink-0 rounded-full', DOT_TONE[line.tone])} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-bold text-ink">{line.title}</span>
@@ -406,6 +406,16 @@ function PreviewBadge({ quarter }: { quarter: 'Q2' | 'Q3' }) {
 
 const QUICK_ACTIONS = ['Prepare my session', 'Summarize new tapes', 'Compare my shortlist', 'Draft callback notes', 'Find similar talents']
 
+/** Un exemple fictif ne doit jamais passer pour une vraie donnée : il le dit. */
+function Example({ children }: { children: ReactNode }) {
+  return (
+    <p className="mt-3 text-[14px] text-muted">
+      <span className="mr-1.5 rounded bg-line px-1.5 py-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-wide">Example</span>
+      {children}
+    </p>
+  )
+}
+
 function AssistantPreview() {
   return (
     <section aria-label="AI assistant (preview)" aria-disabled className="pointer-events-none select-none rounded-card border border-dashed border-line bg-card/60 p-5 opacity-70">
@@ -413,13 +423,14 @@ function AssistantPreview() {
         <span className="flex items-center gap-2 text-[15px] font-bold text-ink">
           <Sparkles className="h-4 w-4" /> AI assistant
         </span>
-        <PreviewBadge quarter="Q2" />
+        <PreviewBadge quarter="Q3" />
       </div>
       <p className="mt-3 rounded-field border border-line bg-paper px-4 py-3 text-[15px] text-muted">What can I do for you today?</p>
       <ul className="mt-3 flex flex-wrap gap-2">
         {QUICK_ACTIONS.map((label) => (
           <li key={label} className="rounded-full border border-line px-3 py-1.5 text-[13px] font-semibold text-muted">
             {label}
+            {label === 'Prepare my session' && <span className="ml-1.5 text-[11px] font-normal">· coming soon</span>}
           </li>
         ))}
       </ul>
@@ -435,15 +446,33 @@ function PreviewBlocks() {
           <h2 className="font-display text-[17px] font-bold text-ink">Team Feedback</h2>
           <PreviewBadge quarter="Q2" />
         </div>
-        <p className="mt-3 text-[14px] text-muted">Example: « Sample Reviewer and Sample Decider disagree on Sample Talent for Sample Role. »</p>
+        <Example>Sample Reviewer and Sample Decider disagree on Sample Talent for Sample Role.</Example>
       </section>
       <section aria-label="Smart Notifications (preview)" className="pointer-events-none select-none rounded-card border border-dashed border-line bg-card/60 p-5 opacity-70">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-[17px] font-bold text-ink">Smart Notifications</h2>
-          <PreviewBadge quarter="Q3" />
+          <PreviewBadge quarter="Q2" />
         </div>
-        <p className="mt-3 text-[14px] text-muted">Example: « Sample Project closes in 2 days and 5 example tapes are still waiting. »</p>
+        <Example>Sample Project closes in 2 days and 5 sample tapes are still waiting.</Example>
       </section>
     </div>
+  )
+}
+
+/** Intelligence Live : dépend du Talent Graph et de l'Intelligence Feed, donc Q3 (Rules, Phasing). */
+function IntelligenceLivePreview() {
+  return (
+    <section aria-label="Intelligence Live (preview)" aria-disabled className="pointer-events-none select-none rounded-card border border-dashed border-line bg-card/60 p-5 opacity-70">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-display text-[17px] font-bold text-ink">
+          <Sparkles className="h-4 w-4" /> Intelligence Live
+        </h2>
+        <span className="flex items-center gap-2">
+          <span className="text-[12.5px] font-semibold text-muted">See the engine</span>
+          <PreviewBadge quarter="Q3" />
+        </span>
+      </div>
+      <Example>3 sample talents your team already knows applied to Sample Role; 2 sample newcomers were surfaced by Discovery.</Example>
+    </section>
   )
 }

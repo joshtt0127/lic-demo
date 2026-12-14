@@ -106,22 +106,29 @@ export async function voteOnCandidate(input: {
 // ── Notes ────────────────────────────────────────────────────────────────────
 
 export type NoteWithAuthor = CandidateNoteRow & {
-  author: Pick<ProfileRow, 'id' | 'first_name' | 'last_name' | 'avatar_url'> | null
+  author: (Pick<ProfileRow, 'id' | 'first_name' | 'last_name' | 'avatar_url'> & { job_title: string | null }) | null
 }
 
 export async function listNotes(applicationId: string): Promise<NoteWithAuthor[]> {
   const { data, error } = await supabase
     .from('candidate_notes')
-    .select('*, profiles!candidate_notes_author_id_fkey(id, first_name, last_name, avatar_url)')
+    .select('*, profiles!candidate_notes_author_id_fkey(id, first_name, last_name, avatar_url, production_profiles(job_title))')
     .eq('application_id', applicationId)
     .order('created_at', { ascending: false })
   if (error) throw error
 
-  type Joined = CandidateNoteRow & { profiles: NoteWithAuthor['author'] }
-  return ((data ?? []) as unknown as Joined[]).map(({ profiles, ...note }) => ({
-    ...note,
-    author: profiles,
-  }))
+  // CHG‑14 : la fonction s'affiche à côté du nom dans les notes et comments.
+  type Author = Pick<ProfileRow, 'id' | 'first_name' | 'last_name' | 'avatar_url'> & {
+    production_profiles: { job_title: string | null } | { job_title: string | null }[] | null
+  }
+  type Joined = CandidateNoteRow & { profiles: Author | null }
+  return ((data ?? []) as unknown as Joined[]).map(({ profiles, ...note }) => {
+    const pp = Array.isArray(profiles?.production_profiles) ? profiles?.production_profiles[0] : profiles?.production_profiles
+    const author = profiles
+      ? { id: profiles.id, first_name: profiles.first_name, last_name: profiles.last_name, avatar_url: profiles.avatar_url, job_title: pp?.job_title ?? null }
+      : null
+    return { ...note, author }
+  })
 }
 
 export async function addNote(input: {

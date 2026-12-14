@@ -14,7 +14,8 @@ function casting(id: string, status = 'casting', deadline: string | null = null)
   } as unknown as CastingWithProject
 }
 
-const candidate = (project: string, status: string) => ({ role_id: `r-${project}`, status }) as unknown as CandidateViewRow
+const candidate = (project: string, status: string, votes: { good?: number; no?: number } = {}) =>
+  ({ role_id: `r-${project}`, application_id: `${project}-${status}-${Math.random()}`, name: `Talent ${status}`, status, good_count: votes.good ?? 0, no_count: votes.no ?? 0 }) as unknown as CandidateViewRow
 
 function summary(id: string, statuses: string[], status = 'casting'): ProjectSummary {
   return summarize(casting(id, status), statuses.map((value) => candidate(id, value)))
@@ -54,6 +55,15 @@ describe('Needs your attention', () => {
       '/studio/casting/c-a/review?status=shortlisted',
       '/studio/casting/c-a/review?status=callback',
     ])
+  })
+})
+
+describe('team disagreement', () => {
+  it('a Yes and a No on an open audition opens the player on it', () => {
+    const s = summarize(casting('a'), [candidate('a', 'under_review', { good: 1, no: 1 }), candidate('a', 'cast', { good: 1, no: 1 })])
+    expect(s.disagreements).toHaveLength(1)
+    const line = attentionLines([s]).find((item) => item.id.startsWith('split-'))
+    expect(line?.href).toMatch(/^\/studio\/casting\/c-a\/review\?watch=/)
   })
 })
 

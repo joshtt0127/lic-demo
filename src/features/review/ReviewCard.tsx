@@ -1,12 +1,9 @@
 import { AddToPlaylist } from '@/features/review/playlists'
 import { useRef } from 'react'
-import { Check, Film, Play, Sparkles } from 'lucide-react'
+import { Check, Play, Sparkles } from 'lucide-react'
 import { Avatar } from '@/components/ui'
-import { relativeTime } from '@/lib/format'
 import { cn } from '@/lib/cn'
-import type { ReviewLabelRow } from '@/types/database'
 import { CommentBubble, StatusViews, TeamInitials, type TeamRating } from './AuditionMeta'
-import { LabelChips } from './LabelPicker'
 import { isDecided, type QueueItem } from './sort'
 import type { QueueTape } from './queries'
 
@@ -25,9 +22,8 @@ export function ReviewCard({
   tape,
   selected,
   selectable,
-  labels,
   ratings,
-  assignee,
+  roleSelected,
   views,
   comments,
   active = false,
@@ -44,10 +40,8 @@ export function ReviewCard({
   views: number
   comments: number
   onComments: () => void
-  /** Étiquettes d'équipe posées sur cette audition. */
-  labels: ReviewLabelRow[]
-  /** La personne de l'équipe à qui l'audition est confiée. */
-  assignee: { name: string; avatar: string | undefined; isMe: boolean } | null
+  /** A role is chosen: talent large, character below. All roles: the reverse. */
+  roleSelected: boolean
   /** La position de revue en cours (gardée en passant de List à Grid). */
   active?: boolean
   onToggle: () => void
@@ -56,10 +50,6 @@ export function ReviewCard({
   const videoRef = useRef<HTMLVideoElement>(null)
   const decided = isDecided(item.status)
   const firstTime = (item.feed?.reasons ?? []).some((reason) => reason.code === 'new_to_you')
-  const age =
-    item.playing_age_min != null && item.playing_age_max != null
-      ? `${item.playing_age_min}–${item.playing_age_max}`
-      : null
 
   // Survol : un aperçu muet, comme dans un banc de montage. Rien ne part en son.
   const preview = (play: boolean) => {
@@ -146,37 +136,17 @@ export function ReviewCard({
       )}
 
       <div className="flex flex-1 flex-col gap-2.5 p-3.5">
-        <button type="button" onClick={onOpen} className="flex items-center gap-2.5 text-left">
-          <Avatar src={item.avatar_url ?? undefined} name={item.name} size="sm" />
-          <span className="min-w-0">
-            <span className="block truncate text-[11.5px] font-semibold uppercase tracking-label text-muted">{item.role_name}</span>
-            <span className="block truncate text-[14.5px] font-bold text-ink">{item.name}</span>
-            <span className="block truncate text-[12px] text-muted">
-              {[item.city, age, item.submitted_at ? relativeTime(item.submitted_at) : null].filter(Boolean).join(' · ')}
-            </span>
-          </span>
+        {/* Exactement les informations d'une ligne de la List (Rules, « A row »). */}
+        <button type="button" onClick={onOpen} className="min-w-0 text-left">
+          <span className="block truncate text-[14.5px] font-bold text-ink hover:underline">{roleSelected ? item.name : item.role_name}</span>
+          <span className="block truncate text-[12.5px] text-muted">{roleSelected ? item.role_name : item.name}</span>
         </button>
 
-        <StatusViews status={item.status} views={views} />
-
-        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-          {ratings && <TeamInitials ratings={ratings} />}
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11.5px]">
+          <StatusViews status={item.status} views={views} />
+          {ratings && <TeamInitials ratings={ratings} ratedOnly />}
           <CommentBubble count={comments} onOpen={onComments} />
-          {!item.has_self_tape && (
-            <span className="inline-flex items-center gap-1 text-muted">
-              <Film className="h-3 w-3" /> no tape
-            </span>
-          )}
         </div>
-
-        <LabelChips labels={labels} />
-
-        {assignee && (
-          <p className="flex items-center gap-1.5 text-[12px] text-muted">
-            <Avatar src={assignee.avatar} name={assignee.name} size="xs" />
-            {assignee.isMe ? <strong className="text-ink">Assigned to you</strong> : <>Assigned to {assignee.name}</>}
-          </p>
-        )}
 
         <span className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/card:opacity-100">
           <AddToPlaylist projectId={item.project_id} applicationId={item.application_id} compact />

@@ -23,6 +23,8 @@ export type ProjectSummary = {
   callbacks: number
   /** Une décision attend : shortlisted ou callback. */
   waiting: number
+  /** Auditions encore ouvertes où l'équipe a dit Yes et No : à trancher ensemble. */
+  disagreements: { applicationId: string; name: string }[]
 }
 
 export function summarize(casting: CastingWithProject, candidates: CandidateViewRow[]): ProjectSummary {
@@ -42,6 +44,10 @@ export function summarize(casting: CastingWithProject, candidates: CandidateView
     shortlisted,
     callbacks,
     waiting: shortlisted + callbacks,
+    disagreements: own
+      .filter((candidate) => candidate.good_count > 0 && candidate.no_count > 0)
+      .filter((candidate) => ['submitted', 'under_review', 'shortlisted', 'callback'].includes(status(candidate) ?? ''))
+      .map((candidate) => ({ applicationId: candidate.application_id, name: candidate.name })),
   }
 }
 
@@ -109,6 +115,16 @@ export function attentionLines(list: ProjectSummary[]): AttentionLine[] {
     if (summary.callbacks > 0) {
       lines.push({ ...base, id: `cb-${summary.projectId}`, title: `${summary.callbacks} callback${summary.callbacks > 1 ? 's' : ''} waiting`, href: roomUrl(summary, 'callback'), tone: 'blue' })
     }
+    // Un désaccord d'équipe ouvre le player sur cette audition (PF7 #6).
+    for (const disagreement of summary.disagreements.slice(0, 2)) {
+      lines.push({
+        ...base,
+        id: `split-${disagreement.applicationId}`,
+        title: `Team disagrees on ${disagreement.name}`,
+        href: `/studio/casting/${summary.casting.id}/review?watch=${disagreement.applicationId}`,
+        tone: 'gold',
+      })
+    }
     if (summary.status === 'draft') {
       lines.push({ ...base, id: `draft-${summary.projectId}`, title: 'Draft: publish your project', href: setupUrl(summary.projectId, summary.casting.project?.setup_step ?? 1), tone: 'grey' })
     }
@@ -118,19 +134,20 @@ export function attentionLines(list: ProjectSummary[]): AttentionLine[] {
 
 // ── Tri et épingles : mémorisés entre les sessions ───────────────────────────
 
-const PREFS_KEY = 'lic:projects:prefs'
+// Par compte : deux personnes sur le même navigateur ne partagent ni tri ni épingles.
+const prefsKey = (profileId: string | undefined) => `lic:projects:prefs:${profileId ?? 'anonymous'}`
 
-export function readPrefs(): { sort: SortKey; pinned: string[] } {
+export function readPrefs(profileId: string | undefined): { sort: SortKey; pinned: string[] } {
   try {
-    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as { sort?: SortKey; pinned?: string[] }
+    const raw = JSON.parse(localStorage.getItem(prefsKey(profileId)) ?? '{}') as { sort?: SortKey; pinned?: string[] }
     return { sort: raw.sort ?? 'urgency', pinned: Array.isArray(raw.pinned) ? raw.pinned : [] }
   } catch {
     return { sort: 'urgency', pinned: [] }
   }
 }
 
-export function writePrefs(prefs: { sort: SortKey; pinned: string[] }): void {
-  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs))
+export function writePrefs(profileId: string | undefined, prefs: { sort: SortKey; pinned: string[] }): void {
+  localStorage.setItem(prefsKey(profileId), JSON.stringify(prefs))
 }
 
 export const SORT_LABEL: Record<SortKey, string> = {

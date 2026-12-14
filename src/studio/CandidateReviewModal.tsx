@@ -468,6 +468,7 @@ export function CandidateReviewModal({
                   <span className="text-[12px] font-semibold text-ink">
                     {[item.author?.first_name, item.author?.last_name].filter(Boolean).join(' ')}
                   </span>
+                  {item.author?.job_title && <span className="text-[11px] text-muted">{item.author.job_title}</span>}
                   <span className="text-[11px] text-muted">{relativeTime(item.created_at)}</span>
                 </div>
                 <p className="mt-1.5 text-[13px] text-ink/90">{item.body}</p>

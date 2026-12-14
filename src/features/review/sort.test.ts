@@ -44,11 +44,14 @@ describe('Audition Review Queue', () => {
     expect(feedIds.filter((id) => discoveryIds.includes(id))).toEqual([])
   })
 
-  it('puts known talents in the feed, unknown submissions in All, never-rated ones in Discovery', () => {
-    const sections = sortQueue(items, 'intelligence', 'asc', labels)
-    expect(sections.map((s) => s.key)).toEqual(['priority', 'all'])
-    expect(sections[1].items[0].application_id).toBe('b')
-    expect(sortQueue(items, 'discovery', 'asc', labels)[0].items.map((i) => i.application_id)).toEqual(['c'])
+  it('Intelligence Feed shows only known talents; Discovery every never-rated one (CHG‑21)', () => {
+    const intelligence = sortQueue(items, 'intelligence', 'asc', labels).flatMap((s) => s.items.map((i) => i.application_id))
+    const discovery = sortQueue(items, 'discovery', 'asc', labels).flatMap((s) => s.items.map((i) => i.application_id))
+    expect(intelligence).toEqual(['a'])
+    // Une audition que le moteur n'a pas encore vue, sans note, est à découvrir.
+    expect([...discovery].sort()).toEqual(['b', 'c'])
+    // Les deux bandes se partagent tout le monde, sans doublon.
+    expect([...intelligence, ...discovery].sort()).toEqual(items.map((i) => i.application_id).sort())
   })
 
   it('reads a retired sort from an old link as the feed', () => {

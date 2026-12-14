@@ -24,8 +24,13 @@ export function StatusViews({ status, views }: { status: ApplicationStatus; view
   )
 }
 
-/** Team rating initials; no counter, full name on hover. Hidden in Solo by the caller. */
-export function TeamInitials({ ratings }: { ratings: TeamRating[] }) {
+/**
+ * Team rating initials; no counter, full name on hover. Hidden in Solo by the caller.
+ * `ratedOnly` (List, Grid, Board) : seulement ceux qui ont noté, rien si personne.
+ * Le player, lui, montre aussi les gris (qui n'a pas encore d'avis).
+ */
+export function TeamInitials({ ratings: all, ratedOnly = false }: { ratings: TeamRating[]; ratedOnly?: boolean }) {
+  const ratings = ratedOnly ? all.filter((rating) => rating.vote !== null) : all
   if (ratings.length === 0) return null
   return (
     <ul className="flex flex-wrap items-center gap-1" aria-label="Team ratings">

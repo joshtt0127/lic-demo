@@ -1,3 +1,4 @@
+import { AvatarUpload } from '@/components/upload/AvatarUpload'
 import { languageFlag } from '@/lib/languageFlags'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -735,61 +736,29 @@ function CoverImage({ data }: { data: TalentProfileFull }) {
   )
 }
 
+/**
+ * CHG‑20 : en mode Edit, les mêmes options qu'à l'inscription (Gravatar,
+ * Take a photo, glisser-déposer, coller, recadrage) : le bloc AvatarUpload.
+ */
 function AvatarWithUpload({ data, name }: { data: TalentProfileFull; name: string }) {
   const t = useT()
-  const media = useMediaMutations(data.profile.id)
-  const updateAccount = useUpdateAccountProfile(data.profile.id)
-  const [percent, setPercent] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  async function handleFile(file: File) {
-    setError(null)
-    setPercent(0)
-    try {
-      const asset = await media.upload.mutateAsync({ kind: 'avatar', file, onProgress: setPercent })
-      await updateAccount.mutateAsync({ avatar_url: asset.url })
-      track('media_uploaded', { kind: 'avatar' })
-    } catch (uploadError) {
-      setError(errorMessage(uploadError, 'Could not upload your photo'))
-    } finally {
-      setPercent(null)
-    }
-  }
+  const [open, setOpen] = useState(false)
 
   return (
     <div className="group relative inline-flex">
-      <Avatar
-        src={data.profile.avatar_url ?? undefined}
-        name={name}
-        size="xl"
-        ring
-        className="border-4 border-card"
-      />
-      {percent !== null && (
-        <span className="absolute inset-0 flex items-center justify-center rounded-full bg-ink/50 text-white">
-          <Spinner className="h-4 w-4" />
-        </span>
-      )}
-
-      <FileDropzone
-        kind="avatar"
-        // Même chose que la couverture : une icône seule n'annonce rien.
-        ariaLabel={t('profile.changePhoto')}
-        onFile={handleFile}
-        onError={setError}
-        disabled={percent !== null}
-        bare
-        className="absolute bottom-0 right-0 z-10"
+      <Avatar src={data.profile.avatar_url ?? undefined} name={name} size="xl" ring className="border-4 border-card" />
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={t('profile.changePhoto')}
+        className="absolute bottom-0 right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-ink text-white shadow-card"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink text-white shadow-card">
-          <Camera className="h-3.5 w-3.5" />
-        </span>
-      </FileDropzone>
-
-      {error && (
-        <p className="absolute left-0 top-full mt-1 w-40 text-xs font-medium text-signal-no">
-          {error}
-        </p>
+        <Camera className="h-3.5 w-3.5" />
+      </button>
+      {open && (
+        <EditModal open title={t('photo.edit')} onClose={() => setOpen(false)}>
+          <AvatarUpload profileId={data.profile.id} avatarUrl={data.profile.avatar_url} name={name} />
+        </EditModal>
       )}
     </div>
   )

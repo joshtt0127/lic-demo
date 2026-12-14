@@ -29,7 +29,7 @@ test('production sign-up creates a real organization and lands in the studio', a
   // ── Step 1: identity ──
   await expect(page.getByRole('heading', { name: 'Tell us who you are' })).toBeVisible()
   await expect(page.getByText('Step 1 of 2')).toBeVisible()
-  await page.getByPlaceholder('Casting director, Producer, Assistant…').fill('Casting director')
+  await page.getByLabel('Role in production').selectOption('Casting Director')
   await page.getByRole('button', { name: 'Continue' }).click()
 
   // ── Step 2: organization ──
