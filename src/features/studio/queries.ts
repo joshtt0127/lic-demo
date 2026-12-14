@@ -385,7 +385,7 @@ export function buildOverview(
     if (casting.status === 'draft') {
       attention.push({
         id: `draft-${casting.id}`,
-        title: casting.roles.length === 0 ? 'Add a role and publish' : 'Publish this casting call',
+        title: casting.roles.length === 0 ? 'Add a role and publish' : 'Publish this project',
         subtitle,
         due: 'Draft',
         urgent: false,
@@ -738,7 +738,7 @@ export function castingHealth(input: {
   if (input.status === 'draft') {
     return {
       tone: 'no',
-      title: 'Not published',
+      title: 'Draft',
       detail: input.roles === 0 ? 'Add a role, then publish.' : 'Publish it so talents can apply.',
     }
   }
@@ -762,7 +762,7 @@ export function castingHealth(input: {
   if (input.deadlineAt) {
     const days = daysUntil(input.deadlineAt)
     if (days < 0) {
-      return { tone: 'maybe', title: 'Deadline passed', detail: 'Close the casting or extend it.' }
+      return { tone: 'maybe', title: 'Deadline passed', detail: 'End submissions or reopen with a new deadline.' }
     }
     if (days <= 3) {
       return {

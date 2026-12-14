@@ -10,7 +10,8 @@ import { PosterField } from '@/components/upload/PosterField'
 import { useOrgProjects, useStudioMutations } from '@/features/studio/queries'
 import { errorMessage } from '@/lib/supabase'
 import { cn } from '@/lib/cn'
-import { PRODUCTION_TYPES, VISIBILITIES } from '@/studio/NewCastingPage'
+import { PRODUCTION_TYPES } from '@/studio/NewCastingPage'
+import { PROJECT_STATUS_LABEL, VISIBILITY_OPTIONS } from '@/features/projects/lifecycle'
 import { VideoCastingBreakdown } from '@/features/briefs/VideoCastingBreakdown'
 import { toCastingDraft, type Accepted } from '@/features/briefs/mapping'
 import type { CastingCallRow, ProjectRow, RoleRow } from '@/types/database'
@@ -151,13 +152,15 @@ export function EditCastingModal({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // L'archivage passe par Edit project, le seul chemin d'édition (CHG‑12).
+  const [archived, setArchived] = useState<boolean | null>(null)
+  const isArchived = archived ?? projectRow?.status === 'archived'
+
   async function save() {
     setError(null)
-    if (!form.title.trim()) {
-      setError('A casting needs a title')
-      return
-    }
-    if (projectForm && !projectForm.title.trim()) {
+    // CHG‑12 : un seul Title, qui nomme le projet et son casting.
+    const title = (projectForm?.title ?? form.title).trim()
+    if (!title) {
       setError('The project needs a title')
       return
     }
@@ -165,7 +168,7 @@ export function EditCastingModal({
       await mutations.updateCasting.mutateAsync({
         id: casting.id,
         input: {
-          title: form.title,
+          title,
           description: form.description || null,
           location: form.location || null,
           compensation: form.compensation || null,
@@ -181,7 +184,7 @@ export function EditCastingModal({
         project &&
         projectRow &&
         projectForm &&
-        JSON.stringify(projectForm) !== JSON.stringify(projectInitial)
+        (JSON.stringify(projectForm) !== JSON.stringify(projectInitial) || archived !== null)
       ) {
         await mutations.updateProject.mutateAsync({
           id: project.id,
@@ -199,14 +202,14 @@ export function EditCastingModal({
             directorBrief: projectForm.directorBrief || null,
             // Champs que l'éditeur ne montre pas : on les renvoie tels quels.
             posterUrl: poster,
-            status: projectRow.status,
+            status: archived ? 'archived' : projectRow.status,
           },
         })
       }
-      toast(willNotify ? 'Saved — applicants have been told' : 'Casting updated')
+      toast(willNotify ? 'Saved. Applicants have been told' : 'Project updated')
       onClose()
     } catch (saveError) {
-      setError(errorMessage(saveError, 'This casting could not be updated'))
+      setError(errorMessage(saveError, 'This project could not be updated'))
     }
   }
 
@@ -214,10 +217,10 @@ export function EditCastingModal({
     setError(null)
     try {
       await mutations.deleteCasting.mutateAsync(casting.id)
-      toast('Casting deleted')
+      toast('Project deleted')
       navigate('/studio/projects', { replace: true })
     } catch (deleteError) {
-      setError(errorMessage(deleteError, 'This casting could not be deleted'))
+      setError(errorMessage(deleteError, 'This project could not be deleted'))
     }
   }
 
@@ -242,7 +245,7 @@ export function EditCastingModal({
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0">
             <span className="tech-label">
-              {published ? 'Published' : casting.status === 'draft' ? 'Draft' : 'Closed'} ·{' '}
+              {projectRow ? PROJECT_STATUS_LABEL[projectRow.status] : published ? 'Live' : 'Draft'} ·{' '}
               {roleCount} {roleCount === 1 ? 'role' : 'roles'} · {applicantCount}{' '}
               {applicantCount === 1 ? 'applicant' : 'applicants'}
             </span>
@@ -250,7 +253,7 @@ export function EditCastingModal({
               id="edit-casting-title"
               className="mt-1 truncate font-display text-[22px] font-extrabold tracking-[-0.02em] text-ink"
             >
-              Edit casting
+              Edit project
             </h2>
           </div>
           <button
@@ -304,14 +307,7 @@ export function EditCastingModal({
             <div className="flex min-w-0 flex-col gap-8">
               {/* L'annonce */}
               <section className="flex flex-col gap-5">
-                <SectionTitle icon={Megaphone} title="The casting" />
-                <TextField
-                  label="Casting title"
-                  plainLabel
-                  fieldSize="lg"
-                  value={form.title}
-                  onChange={(event) => set('title', event.target.value)}
-                />
+                <SectionTitle icon={Megaphone} title="Auditions" />
 
                 <div className="grid gap-4 sm:grid-cols-3">
                   <TextField
@@ -378,7 +374,7 @@ export function EditCastingModal({
                   ) : (
                     <>
                       <TextField
-                        label="Project title"
+                        label="Title"
                         plainLabel
                         value={projectForm.title}
                         onChange={(event) => setProject('title', event.target.value)}
@@ -526,7 +522,7 @@ export function EditCastingModal({
               <section className="flex flex-col gap-4">
                 <SectionTitle icon={Lock} title="Who can see it" />
                 <div className="grid gap-2 sm:grid-cols-3">
-                  {VISIBILITIES.map(({ value, label, hint }) => (
+                  {VISIBILITY_OPTIONS.map(({ value, label, hint }) => (
                     <ChoiceCard
                       key={value}
                       active={form.visibility === value}
@@ -536,6 +532,26 @@ export function EditCastingModal({
                     />
                   ))}
                 </div>
+                {projectRow?.status === 'archived' && <p className="text-[13px] text-muted">This project is archived.</p>}
+                {projectRow && projectRow.status !== 'archived' && (
+                  <label className="flex items-start gap-2.5 text-[13.5px] text-ink">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 accent-ink"
+                      checked={isArchived}
+                      onChange={(event) => setArchived(event.target.checked)}
+                    />
+                    <span>
+                      <strong className="font-semibold">Archive this project</strong>
+                      <span className="block text-muted">Hidden from My Projects unless you show archived projects. Talents not cast are told it will not move forward.</span>
+                    </span>
+                  </label>
+                )}
+                {published && form.visibility !== casting.visibility && (
+                  <p className="rounded-field bg-signal-maybe/10 px-3 py-2 text-[13px] text-ink">
+                    The change applies from now on: talents who already applied keep their submission.
+                  </p>
+                )}
               </section>
             </div>
           </div>
@@ -551,7 +567,7 @@ export function EditCastingModal({
                     </span>
                     <div className="min-w-0">
                       <p className="font-display text-[16px] font-extrabold tracking-[-0.01em] text-ink">
-                        Delete this casting
+                        Delete this project
                       </p>
                       <p className="mt-0.5 text-[13px] leading-snug text-muted">
                         Gone for good, with everything attached to it.
@@ -572,7 +588,7 @@ export function EditCastingModal({
                       onClick={() => setConfirming(true)}
                       className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-btn bg-card px-4 text-[13.5px] font-bold text-signal-no shadow-sm ring-1 ring-signal-no/30 transition-colors hover:bg-signal-no hover:text-white sm:self-center"
                     >
-                      Delete casting
+                      Delete project
                     </button>
                   )}
                 </div>

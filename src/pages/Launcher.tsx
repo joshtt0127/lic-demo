@@ -60,7 +60,7 @@ export function Launcher() {
             icon={<Monitor className="h-5 w-5" />}
             tag="Web · desktop"
             title="Production side"
-            desc="Dashboard, talent search, self-tape review & casting console."
+            desc="Dashboard, talent search, self-tape review & The Casting Room."
             onClick={() => navigate('/studio')}
           />
           <EntryCard

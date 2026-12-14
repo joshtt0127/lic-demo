@@ -1,3 +1,4 @@
+import { ProjectStatusBadges } from '@/features/projects/VisibilityBadge'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -141,7 +142,7 @@ export function ReportsPage() {
         <Kpi
           label="Roles filled"
           value={`${data.totals.rolesFilled}/${data.totals.roles}`}
-          detail={`${data.totals.published} casting${data.totals.published === 1 ? '' : 's'} published`}
+          detail={`${data.totals.published} Live project${data.totals.published === 1 ? '' : 's'}`}
         />
         <Kpi
           label="Median first look"
@@ -279,9 +280,7 @@ export function ReportsPage() {
                   </span>
                   <span className="block truncate text-[12px] text-muted">{casting.title}</span>
                 </Link>
-                <Tag tone={casting.status === 'published' ? 'good' : 'neutral'}>
-                  {casting.status}
-                </Tag>
+<ProjectStatusBadges status={casting.projectStatus} visibility={null} />
               </div>
               <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px]">
                 {[
@@ -333,9 +332,7 @@ export function ReportsPage() {
                     </span>
                   </td>
                   <td className="px-2 py-3">
-                    <Tag tone={casting.status === 'published' ? 'good' : 'neutral'}>
-                      {casting.status}
-                    </Tag>
+<ProjectStatusBadges status={casting.projectStatus} visibility={null} />
                   </td>
                   <td className="px-2 py-3 font-mono text-[13px] text-ink">
                     {casting.rolesFilled}/{casting.roles}
@@ -398,7 +395,7 @@ function Header({
           Reports
         </h1>
         <p className="mt-1 text-[15px] text-muted">
-          Counted from your castings — nothing here is estimated.
+          Counted from your projects — nothing here is estimated.
         </p>
       </div>
       <Button

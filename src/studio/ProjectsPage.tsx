@@ -1,54 +1,27 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Calendar, Clock, FolderOpen, LayoutGrid, MapPin, Pencil, Pin, Plus, Upload } from 'lucide-react'
-import {
-  Button,
-  Card,
-  FormError,
-  FormField,
-  SelectInput,
-  Spinner,
-  TextField,
-} from '@/components/ui'
-import { EditModal, Field, TextArea } from '@/components/EditModal'
+import { Calendar, Clock, FolderOpen, LayoutGrid, MapPin, Pencil, Pin, Plus } from 'lucide-react'
+import { Button, Card, FormError, SelectInput } from '@/components/ui'
 import { Skeleton } from '@/components/Skeleton'
 import { EmptyState } from '@/components/EmptyState'
-import { FileDropzone, UploadProgress } from '@/components/upload/FileDropzone'
-import { useToast } from '@/components/Toast'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCurrentOrganization } from '@/features/organizations/queries'
-import { useMyProjects, useOrgProjects, useStudioMutations } from '@/features/studio/queries'
+import { useMyProjects } from '@/features/studio/queries'
 import { SORT_LABEL, readPrefs, roomUrl, sortProjects, writePrefs, type SortKey } from '@/features/studio/commandCenter'
 import { cn } from '@/lib/cn'
-import { useMediaMutations } from '@/features/talent/queries'
 import { formatDate } from '@/lib/format'
 import { errorMessage } from '@/lib/supabase'
-import type { ProjectRow, ProjectStatus } from '@/types/database'
-import type { ProjectInput } from '@/data/repositories/castings'
+import type { ProjectStatus } from '@/types/database'
 import { PosterImage } from '@/components/PosterImage'
 import { ProjectStatusBadges } from '@/features/projects/VisibilityBadge'
-import { PROJECT_STATUS_LABEL, setupUrl, type Visibility } from '@/features/projects/lifecycle'
+import { setupUrl, type Visibility } from '@/features/projects/lifecycle'
 
-/** The organization's projects — real rows, with their castings and artwork. */
-
-
-const PRODUCTION_TYPES = [
-  'Film',
-  'TV series',
-  'Short film',
-  'Commercial',
-  'Music video',
-  'Theatre',
-  'Reality TV',
-  'Documentary',
-]
-
+/**
+ * My Projects (CHG‑10) : une carte par projet. On modifie un projet seulement
+ * par « Edit project », sur sa page (CHG‑12), jamais depuis cette liste.
+ */
 export function ProjectsPage() {
   const { profile } = useAuth()
-  const { organization } = useCurrentOrganization(profile?.id)
   const mine = useMyProjects(profile?.id)
-  const ownRows = useOrgProjects(organization?.id)
-  const mutations = useStudioMutations(organization?.id, profile?.id)
   const [params] = useSearchParams()
   const [prefs, setPrefs] = useState(() => {
     const saved = readPrefs(profile?.id)
@@ -63,7 +36,6 @@ export function ProjectsPage() {
     writePrefs(profile?.id, merged)
   }
 
-  const [editing, setEditing] = useState<ProjectRow | null>(null)
   const navigate = useNavigate()
   const newProject = () => navigate('/studio/projects/new')
 
@@ -145,7 +117,6 @@ export function ProjectsPage() {
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           {list.map((item) => {
             const project = item.casting.project
-            const row = (ownRows.data ?? []).find((candidate) => candidate.id === item.projectId)
             const isDraft = item.status === 'draft'
             const pinned = prefs.pinned.includes(item.projectId)
             // CHG‑3 : un clic sur un projet ouvre The Casting Room ; un Draft, son setup.
@@ -179,15 +150,6 @@ export function ProjectsPage() {
                           >
                             <Pin className={cn('h-4 w-4', pinned && 'fill-current')} />
                           </button>
-                          {!isDraft && row && (
-                            <button
-                              onClick={() => setEditing(row)}
-                              aria-label={`Edit ${project?.title ?? ''}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-ink/5 hover:text-ink"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                          )}
                         </span>
                       </div>
 
@@ -262,240 +224,6 @@ export function ProjectsPage() {
         </ul>
       )}
 
-      {editing && (
-        <ProjectModal
-          project={editing}
-          pending={mutations.createProject.isPending || mutations.updateProject.isPending}
-          onClose={() => setEditing(null)}
-          onSave={async (input) => {
-            await mutations.updateProject.mutateAsync({ id: editing.id, input })
-            setEditing(null)
-          }}
-        />
-      )}
     </div>
-  )
-}
-
-function ProjectModal({
-  project,
-  pending,
-  onClose,
-  onSave,
-}: {
-  project: ProjectRow | null
-  pending: boolean
-  onClose: () => void
-  onSave: (input: ProjectInput) => Promise<void>
-}) {
-  const toast = useToast()
-  const { profile } = useAuth()
-  const media = useMediaMutations(profile?.id)
-
-  const [form, setForm] = useState({
-    title: project?.title ?? '',
-    productionType: project?.production_type ?? 'Film',
-    genre: project?.genre ?? '',
-    companyName: project?.company_name ?? '',
-    directorName: project?.director_name ?? '',
-    shootingLocation: project?.shooting_location ?? '',
-    shootingStart: project?.shooting_start ?? '',
-    shootingEnd: project?.shooting_end ?? '',
-    synopsis: project?.synopsis ?? '',
-    directorBrief: project?.director_brief ?? '',
-    status: project?.status ?? ('casting' as ProjectStatus),
-    posterUrl: project?.poster_url ?? null as string | null,
-  })
-  const [percent, setPercent] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  async function uploadPoster(file: File) {
-    setError(null)
-    setPercent(0)
-    try {
-      const asset = await media.upload.mutateAsync({ kind: 'poster', file, onProgress: setPercent })
-      setForm((current) => ({ ...current, posterUrl: asset.url }))
-      toast('Artwork uploaded')
-    } catch (uploadError) {
-      setError(errorMessage(uploadError, 'Could not upload the artwork'))
-    } finally {
-      setPercent(null)
-    }
-  }
-
-  return (
-    <EditModal
-      open
-      title={project ? 'Edit project' : 'New project'}
-      onClose={onClose}
-      saveLabel={pending ? 'Saving…' : 'Save project'}
-      onSave={async () => {
-        if (!form.title.trim()) {
-          setError('Your project needs a title')
-          return
-        }
-        setError(null)
-        try {
-          await onSave({
-            title: form.title,
-            productionType: form.productionType || null,
-            genre: form.genre || null,
-            companyName: form.companyName || null,
-            directorName: form.directorName || null,
-            shootingLocation: form.shootingLocation || null,
-            shootingStart: form.shootingStart || null,
-            shootingEnd: form.shootingEnd || null,
-            synopsis: form.synopsis || null,
-            directorBrief: form.directorBrief || null,
-            status: form.status,
-            posterUrl: form.posterUrl,
-          })
-        } catch (saveError) {
-          setError(errorMessage(saveError, 'Could not save the project'))
-        }
-      }}
-    >
-      {error && <FormError>{error}</FormError>}
-
-      <FormField label="Artwork" plainLabel>
-        <div className="flex items-center gap-4">
-          <span className="h-24 w-[68px] shrink-0 overflow-hidden rounded-btn bg-line">
-            {form.posterUrl && (
-              <PosterImage src={form.posterUrl} />
-            )}
-          </span>
-          <FileDropzone kind="poster" onFile={uploadPoster} onError={setError} bare className="flex-1">
-            <span className="flex w-full flex-col items-center gap-1 rounded-field bg-[#F1F0EB] px-4 py-4 transition-colors hover:bg-[#EAE8E2]">
-              <span className="inline-flex items-center gap-2 text-[14px] font-bold text-ink">
-                {percent !== null ? <Spinner /> : <Upload className="h-4 w-4" />}
-                {form.posterUrl ? 'Replace artwork' : 'Upload artwork'}
-              </span>
-              <span className="text-[12px] text-muted">JPG, PNG · up to 20 MB</span>
-            </span>
-          </FileDropzone>
-        </div>
-        {percent !== null && <UploadProgress percent={percent} />}
-      </FormField>
-
-      <TextField
-        label="Title"
-        plainLabel
-        value={form.title}
-        onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
-      />
-
-      <div className="grid grid-cols-2 gap-3">
-        <FormField label="Type" plainLabel>
-          <SelectInput
-            value={form.productionType}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, productionType: event.target.value }))
-            }
-          >
-            {PRODUCTION_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </SelectInput>
-        </FormField>
-        <FormField label="Status" plainLabel>
-          <SelectInput
-            value={form.status}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, status: event.target.value as ProjectStatus }))
-            }
-          >
-            {/* Le statut suit le cycle de vie (Publish, End submissions…) ; seul Archived est manuel. */}
-            {[...new Set<ProjectStatus>([project?.status ?? 'casting', 'archived'])].map((status) => (
-              <option key={status} value={status}>
-                {PROJECT_STATUS_LABEL[status]}
-              </option>
-            ))}
-          </SelectInput>
-        </FormField>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <TextField
-          label="Genre"
-          plainLabel
-          optional
-          value={form.genre}
-          onChange={(event) => setForm((current) => ({ ...current, genre: event.target.value }))}
-        />
-        <TextField
-          label="Company"
-          plainLabel
-          optional
-          value={form.companyName}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, companyName: event.target.value }))
-          }
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <TextField
-          label="Director"
-          plainLabel
-          optional
-          value={form.directorName}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, directorName: event.target.value }))
-          }
-        />
-        <TextField
-          label="Shooting location"
-          plainLabel
-          optional
-          value={form.shootingLocation}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, shootingLocation: event.target.value }))
-          }
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <TextField
-          label="Shoot starts"
-          plainLabel
-          optional
-          type="date"
-          value={form.shootingStart ?? ''}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, shootingStart: event.target.value }))
-          }
-        />
-        <TextField
-          label="Shoot ends"
-          plainLabel
-          optional
-          type="date"
-          value={form.shootingEnd ?? ''}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, shootingEnd: event.target.value }))
-          }
-        />
-      </div>
-
-      <Field label="Synopsis">
-        <TextArea
-          rows={3}
-          value={form.synopsis}
-          onChange={(event) => setForm((current) => ({ ...current, synopsis: event.target.value }))}
-        />
-      </Field>
-
-      <Field label="Tone & intention">
-        <TextArea
-          rows={3}
-          value={form.directorBrief}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, directorBrief: event.target.value }))
-          }
-        />
-      </Field>
-    </EditModal>
   )
 }

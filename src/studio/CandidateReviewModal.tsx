@@ -182,6 +182,10 @@ export function CandidateReviewModal({
         ) : tape ? (
           <div className="flex flex-col gap-2">
             <video
+              // CHG‑17 : le player ne propose pas de télécharger la vidéo.
+              controlsList="nodownload noplaybackrate noremoteplayback"
+              disablePictureInPicture
+              onContextMenu={(event) => event.preventDefault()}
               src={tape.url}
               controls
               preload="metadata"

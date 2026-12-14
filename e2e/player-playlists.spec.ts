@@ -139,7 +139,7 @@ test('the player shows every tape and the talent card, and auditions go in a pla
 
     // La List filtrée sur la playlist.
     await page.getByLabel('Filter by playlist').selectOption({ label: 'Playlist: Director picks (1)' })
-    await expect(page.getByText(/match your filters: Playlist: Director picks/)).toBeVisible()
+    await expect(page.getByText(/submissions? · Playlist: Director picks/)).toBeVisible()
     await expect(page.getByRole('button', { name: /^Watch Theo Plain/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Watch Nadia Reel/ }).first()).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).click()
@@ -147,7 +147,7 @@ test('the player shows every tape and the talent card, and auditions go in a pla
     // Rating et By se combinent : personne n'a noté, tout le monde est « Not rated by You ».
     await page.getByLabel('Filter by rating').selectOption({ label: 'Rating: Not rated' })
     await page.getByLabel('Filter by by').selectOption({ label: 'By: You' })
-    await expect(page.getByText(/match your filters: Not rated by You/)).toBeVisible()
+    await expect(page.getByText(/submissions? · Not rated by You/)).toBeVisible()
     await expect(page.getByRole('button', { name: /^Watch Theo Plain/ })).toBeVisible()
   } finally {
     await admin.from('projects').delete().eq('id', project!.id)

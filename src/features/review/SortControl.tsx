@@ -8,22 +8,22 @@ const MODES: Record<SortMode, { label: string; icon: typeof Sparkles; explain: (
   intelligence: {
     label: 'Intelligence Feed',
     icon: Sparkles,
-    explain: () => 'Lit by memory: the strongest signals rise first. Judgment stays human. Intelligence guides the eye.',
+    explain: () => 'Lit by memory: the strongest signals rise first.',
   },
   discovery: {
     label: 'Discovery',
     icon: Compass,
-    explain: () => 'A system that remembers must also discover. Talents your team has never rated.',
+    explain: () => 'A system that remembers must also discover.',
   },
   date: {
     label: 'Submission Date',
     icon: CalendarClock,
-    explain: (dir) => `All auditions, ${dir === 'desc' ? 'newest' : 'oldest'} first. No intelligence.`,
+    explain: () => '',
   },
   name: {
     label: 'Actor Name',
     icon: SortAsc,
-    explain: (dir) => `All auditions, ${dir === 'asc' ? 'A–Z' : 'Z–A'}. No intelligence.`,
+    explain: () => '',
   },
 }
 
@@ -67,8 +67,8 @@ export function SortControl({
                     : 'border-line bg-card text-ink hover:border-ink/30',
                 )}
               >
-                {MODES[mode].label}
                 {feed && <Sparkles className={cn('h-3.5 w-3.5', active ? 'text-gold' : 'text-link')} aria-hidden />}
+                {MODES[mode].label}
               </button>
             )
           })}
@@ -84,29 +84,29 @@ export function SortControl({
             {sort === 'date' ? (dir === 'desc' ? 'Newest first' : 'Oldest first') : dir === 'asc' ? 'A → Z' : 'Z → A'}
           </button>
         )}
+        <span className="text-[12.5px] italic text-muted">Judgment stays human. Intelligence guides the eye.</span>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-        <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink">
-          <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', sort === 'intelligence' || sort === 'discovery' ? 'text-link' : 'text-muted')} aria-hidden />
-          <span>
-            <strong className="font-semibold">{current.label}</strong>
-            <span className="text-muted"> — {current.explain(dir)}</span>
-          </span>
-        </p>
-        {sort === 'intelligence' || sort === 'discovery' ? (
-          <button
-            type="button"
-            onClick={() => setHow((open) => !open)}
-            aria-expanded={how}
-            className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-link hover:underline"
-          >
-            How it works <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', how && 'rotate-180')} />
-          </button>
-        ) : (
-          <span className="text-[12.5px] text-muted">Same auditions. Different order. One click.</span>
-        )}
-      </div>
+      {/* Rules : la ligne du tri, puis sous les tris ✨ la phrase du moteur et « How it works ». */}
+      {(sort === 'intelligence' || sort === 'discovery') && (
+        <div className="mt-3 flex flex-col gap-1">
+          <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink">
+            <Icon className="mt-0.5 h-4 w-4 shrink-0 text-link" aria-hidden />
+            <span>{current.explain(dir)}</span>
+          </p>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
+            <span>Intelligence Feed™ — Prioritizes submissions with the strongest contextual signals for this casting.</span>
+            <button
+              type="button"
+              onClick={() => setHow((open) => !open)}
+              aria-expanded={how}
+              className="inline-flex items-center gap-1 font-semibold text-link hover:underline"
+            >
+              How it works <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', how && 'rotate-180')} />
+            </button>
+          </p>
+        </div>
+      )}
 
       {(sort === 'intelligence' || sort === 'discovery') && how && <HowItWorks />}
     </div>

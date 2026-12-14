@@ -528,7 +528,6 @@ export function WallPage() {
           title={p.title}
           posterUrl={p.poster_url}
           subtitle={meta.join(' · ') || null}
-          back={{ to: `/studio/casting/${castingId}/review`, label: p.title }}
         />
       )}
       <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -669,10 +668,10 @@ export function WallPage() {
         <EmptyState
           icon={<LayoutGrid className="h-6 w-6" />}
           title="No roles on this project yet"
-          description="The Wall shows one card per role. Add roles to a casting call of this project and they appear here, in order of importance."
+          description="The Wall shows one card per role. Add roles to this project and they appear here, in order of importance."
           action={
-            <Link to="/studio/projects" className="text-sm font-semibold text-link hover:underline">
-              Go to casting calls
+            <Link to={castingId ? `/studio/casting/${castingId}?tab=roles` : '/studio/projects'} className="text-sm font-semibold text-link hover:underline">
+              Add roles
             </Link>
           }
         />

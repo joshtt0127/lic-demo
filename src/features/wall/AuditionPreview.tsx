@@ -98,6 +98,10 @@ export function AuditionPreview({
         <div className="relative flex min-h-[240px] flex-1 items-center justify-center bg-ink lg:min-h-[520px]">
           {video.data ? (
             <video
+              // CHG‑17 : le player ne propose pas de télécharger la vidéo.
+              controlsList="nodownload noplaybackrate noremoteplayback"
+              disablePictureInPicture
+              onContextMenu={(event) => event.preventDefault()}
               key={video.data}
               src={video.data}
               controls

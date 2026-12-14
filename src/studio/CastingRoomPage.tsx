@@ -223,16 +223,26 @@ export function CastingRoomPage() {
   const filtering = Boolean(query.trim() || statusFilter || rating || by || labelId || playlistId || (assignedFilter && !solo))
   const nameOf = (id: string | null) =>
     id === profile?.id ? 'You' : raters.find((member) => member.profileId === id)?.name ?? 'someone'
-  const RATING_WORD: Record<string, string> = { yes: 'Rated Yes', maybe: 'Rated Maybe', no: 'Rated No', none: 'Not rated' }
+  // Rules : « 12 submissions for Harry Wise · rated Yes by Nora · Shortlisted ».
+  const RATING_WORD: Record<string, string> = { yes: 'rated Yes', maybe: 'rated Maybe', no: 'rated No', none: 'Not rated' }
   const describedFilters = [
+    rating && by ? `${RATING_WORD[rating]} by ${nameOf(by)}` : rating ? RATING_WORD[rating] : by ? `rated by ${nameOf(by)}` : null,
     statusFilter && APPLICATION_STATUS_LABEL[statusFilter],
-    rating && by ? `${RATING_WORD[rating]} by ${nameOf(by)}` : rating ? RATING_WORD[rating] : by ? `Rated by ${nameOf(by)}` : null,
-    assignedFilter && !solo && (assignedFilter === 'none' ? 'Assigned to nobody' : `Assigned to ${assignedFilter === 'me' ? 'You' : nameOf(assignedFilter)}`),
+    assignedFilter && !solo && (assignedFilter === 'none' ? 'Unassigned' : assignedFilter === 'me' ? 'Assigned to me' : `Assigned to ${nameOf(assignedFilter)}`),
     labelId && `Label: ${(orgLabels.data ?? []).find((label) => label.id === labelId)?.name ?? ''}`,
     playlistId && `Playlist: ${(playlists.data ?? []).find((playlist) => playlist.id === playlistId)?.name ?? ''}`,
     query.trim() && `“${query.trim()}”`,
   ].filter(Boolean) as string[]
   const newAuditions = useMemo(() => ordered.filter((item) => item.status === 'submitted'), [ordered])
+  // Rules : compteurs de nos statuts (filtre Status et barre de progression), sur le rôle choisi.
+  const statusCounts = useMemo(() => {
+    const counts = Object.fromEntries(CANDIDATE_STATUSES.map((status) => [status, 0])) as Record<CandidateStatus, number>
+    for (const item of inRole) {
+      const status = candidateStatus(item.status)
+      if (status) counts[status] += 1
+    }
+    return counts
+  }, [inRole])
 
   // Switching view keeps the place: back to the audition in progress.
   const lastView = useRef(view)
@@ -451,7 +461,7 @@ export function CastingRoomPage() {
             The Casting Room — {projectTitle}
           </h1>
           <p className="mt-1 text-[13.5px] text-muted">
-            {all.length.toLocaleString('en-US')} audition{all.length === 1 ? '' : 's'} · {newAuditions.length} new
+            {all.length.toLocaleString('en-US')} submission{all.length === 1 ? '' : 's'} · {newAuditions.length} new
           </p>
         </div>
         {newAuditions.length > 0 && (
@@ -487,6 +497,37 @@ export function CastingRoomPage() {
               </button>
             )
           })}
+        </div>
+      )}
+
+      {/* Casting progress bar (Rules) : nos six statuts, comptés, chacun filtre la liste. */}
+      {inRole.length > 0 && (
+        <div className="flex flex-col gap-2" aria-label="Casting progress">
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-line">
+            {CANDIDATE_STATUSES.map((status) =>
+              statusCounts[status] > 0 ? (
+                <span
+                  key={status}
+                  className={PROGRESS_TONE[status]}
+                  style={{ width: `${(statusCounts[status] / inRole.length) * 100}%` }}
+                  title={`${APPLICATION_STATUS_LABEL[status]} ${statusCounts[status]}`}
+                />
+              ) : null,
+            )}
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px]">
+            {CANDIDATE_STATUSES.map((status) => (
+              <button
+                key={status}
+                type="button"
+                onClick={() => setParam('status', statusFilter === status ? null : status)}
+                className={cn('inline-flex items-center gap-1.5 hover:text-ink', statusFilter === status ? 'font-semibold text-ink' : 'text-muted')}
+              >
+                <span className={cn('h-2 w-2 rounded-full', PROGRESS_TONE[status])} aria-hidden />
+                {APPLICATION_STATUS_LABEL[status]} <span className="font-semibold text-ink">{statusCounts[status]}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -526,12 +567,14 @@ export function CastingRoomPage() {
             label="Status"
             value={statusFilter}
             onChange={(value) => setParam('status', value)}
-            options={CANDIDATE_STATUSES.map((status) => ({ value: status, label: APPLICATION_STATUS_LABEL[status] }))}
+            anyLabel="All"
+            options={CANDIDATE_STATUSES.map((status) => ({ value: status, label: `${APPLICATION_STATUS_LABEL[status]} (${statusCounts[status]})` }))}
           />
           {!solo && (
             <>
               <FilterSelect
                 label="Rating"
+                anyLabel="All"
                 value={rating}
                 onChange={(value) => setParam('rating', value)}
                 options={[
@@ -543,6 +586,7 @@ export function CastingRoomPage() {
               />
               <FilterSelect
                 label="By"
+                anyLabel="Anyone"
                 value={by}
                 onChange={(value) => setParam('by', value)}
                 options={raters.map((member) => ({
@@ -552,14 +596,13 @@ export function CastingRoomPage() {
               />
               <FilterSelect
                 label="Assigned to"
+                anyLabel="Anyone"
+                bare
                 value={assignedFilter}
                 onChange={(value) => setParam('assigned', value)}
                 options={[
-                  { value: 'me', label: 'Me' },
-                  { value: 'none', label: 'Nobody' },
-                  ...raters
-                    .filter((member) => member.profileId !== profile?.id)
-                    .map((member) => ({ value: member.profileId, label: member.name })),
+                  { value: 'me', label: 'Assigned to me' },
+                  { value: 'none', label: 'Unassigned' },
                 ]}
               />
             </>
@@ -891,7 +934,7 @@ const LANES = {
   all: { title: 'All other auditions', description: 'Known talents, in waiting order' },
 }
 
-/** « 12 auditions for Chloé match your filters » — updates with every filter. */
+/** « 12 submissions for Harry Wise · rated Yes by Nora · Shortlisted » (Rules), updated with every filter. */
 export function resultSentence(
   shown: number,
   total: number,
@@ -899,11 +942,19 @@ export function resultSentence(
   filtering: boolean,
   described: string[] = [],
 ): string {
-  const noun = (count: number) => `audition${count === 1 ? '' : 's'}`
+  const noun = (count: number) => `submission${count === 1 ? '' : 's'}`
   const scope = roleName ? ` for ${roleName}` : ''
-  if (!filtering) return `${total.toLocaleString('en-US')} ${noun(total)}${scope}.`
-  const what = described.length > 0 ? `: ${described.join(' · ')}` : ''
-  return `${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${noun(total)}${scope} match your filters${what}.`
+  const count = filtering ? shown : total
+  return [`${count.toLocaleString('en-US')} ${noun(count)}${scope}`, ...described].join(' · ')
+}
+
+const PROGRESS_TONE: Record<CandidateStatus, string> = {
+  submitted: 'bg-link',
+  under_review: 'bg-ink/40',
+  shortlisted: 'bg-signal-maybe',
+  callback: 'bg-gold',
+  cast: 'bg-signal-good',
+  not_selected: 'bg-signal-no/70',
 }
 
 function FilterSelect({
@@ -911,11 +962,17 @@ function FilterSelect({
   value,
   options,
   onChange,
+  anyLabel = 'any',
+  bare = false,
 }: {
   label: string
   value: string | null
   options: { value: string; label: string }[]
   onChange: (value: string | null) => void
+  /** « Status: All », « By: Anyone » (Rules). */
+  anyLabel?: string
+  /** Options déjà parlantes (« Assigned to me ») : sans le préfixe. */
+  bare?: boolean
 }) {
   return (
     <select
@@ -927,10 +984,10 @@ function FilterSelect({
         value ? 'border-ink bg-ink text-white' : 'border-line bg-card text-ink',
       )}
     >
-      <option value="">{label}: any</option>
+      <option value="">{label}: {anyLabel}</option>
       {options.map((option) => (
         <option key={option.value} value={option.value}>
-          {label}: {option.label}
+          {bare ? option.label : `${label}: ${option.label}`}
         </option>
       ))}
     </select>

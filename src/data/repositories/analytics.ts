@@ -1,3 +1,4 @@
+import type { ProjectStatus } from '@/types/database'
 import { supabase } from '@/lib/supabase'
 import type { ApplicationStatus, CandidateViewRow } from '@/types/database'
 
@@ -17,6 +18,8 @@ export type CastingReport = {
   title: string
   projectTitle: string
   status: string
+  /** Le seul statut affiché (CHG‑10) : celui du projet. */
+  projectStatus: ProjectStatus
   deadlineAt: string | null
   roles: number
   rolesFilled: number
@@ -80,8 +83,8 @@ const FUNNEL: { key: ApplicationStatus; label: string; reached: ApplicationStatu
     ],
   },
   {
-    key: 'viewed',
-    label: 'Watched',
+    key: 'under_review',
+    label: 'In review',
     reached: ['viewed', 'under_review', 'shortlisted', 'callback', 'offer', 'cast'],
   },
   {
@@ -90,7 +93,6 @@ const FUNNEL: { key: ApplicationStatus; label: string; reached: ApplicationStatu
     reached: ['shortlisted', 'callback', 'offer', 'cast'],
   },
   { key: 'callback', label: 'Callback', reached: ['callback', 'offer', 'cast'] },
-  { key: 'offer', label: 'Offer', reached: ['offer', 'cast'] },
   { key: 'cast', label: 'Cast', reached: ['cast'] },
 ]
 
@@ -110,11 +112,13 @@ function hoursBetween(from: string | null, to: string | null): number | null {
 export async function orgAnalytics(orgId: string): Promise<OrgAnalytics> {
   const { data: projects, error: projectsError } = await supabase
     .from('projects')
-    .select('id, title')
+    .select('id, title, status')
     .eq('org_id', orgId)
   if (projectsError) throw projectsError
 
   const projectIds = (projects ?? []).map((project) => project.id)
+  // « Live » = statut du projet, jamais le statut brut du casting (CHG‑5, CHG‑10).
+  const liveProject = (projectId: string) => (projects ?? []).some((project) => project.id === projectId && project.status === 'casting')
   const empty: OrgAnalytics = {
     totals: {
       castings: 0,
@@ -167,7 +171,7 @@ export async function orgAnalytics(orgId: string): Promise<OrgAnalytics> {
       totals: {
         ...empty.totals,
         castings: castings.length,
-        published: castings.filter((casting) => casting.status === 'published').length,
+        published: castings.filter((casting) => liveProject(casting.project_id)).length,
       },
     }
   }
@@ -243,6 +247,7 @@ export async function orgAnalytics(orgId: string): Promise<OrgAnalytics> {
       projectTitle:
         (projects ?? []).find((project) => project.id === casting.project_id)?.title ?? '—',
       status: casting.status,
+      projectStatus: ((projects ?? []).find((project) => project.id === casting.project_id)?.status ?? 'draft') as ProjectStatus,
       deadlineAt: casting.deadline_at,
       roles: roles.length,
       rolesFilled: roles.filter((role) => role.status === 'booked').length,
@@ -308,7 +313,7 @@ export async function orgAnalytics(orgId: string): Promise<OrgAnalytics> {
   return {
     totals: {
       castings: castings.length,
-      published: castings.filter((casting) => casting.status === 'published').length,
+      published: castings.filter((casting) => liveProject(casting.project_id)).length,
       roles: roleIds.length,
       rolesFilled: castings
         .flatMap((casting) => casting.roles ?? [])

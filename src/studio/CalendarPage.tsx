@@ -218,7 +218,7 @@ export function CalendarPage() {
             Calendar
           </h1>
           <p className="mt-1 text-[15px] text-muted">
-            Submission deadlines and shooting windows, from your castings and projects.
+            Submission deadlines and shooting windows, from your projects.
           </p>
         </div>
         <SegmentedControl
@@ -253,12 +253,12 @@ export function CalendarPage() {
         <Stat
           icon={<Clapperboard className="h-4 w-4" />}
           value={openCastings.length}
-          label="Castings published"
+          label="Live projects"
         />
         <Stat
           icon={<CalendarDays className="h-4 w-4" />}
           value={undated.length}
-          label="Castings with no deadline"
+          label="Projects with no deadline"
         />
       </div>
 

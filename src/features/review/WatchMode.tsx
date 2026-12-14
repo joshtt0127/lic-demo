@@ -318,6 +318,10 @@ export function WatchMode({
         <div className="flex min-h-0 flex-col items-center justify-center gap-3 bg-black p-3 sm:p-6">
           {src ? (
             <video
+              // CHG‑17 : le player ne propose pas de télécharger la vidéo.
+              controlsList="nodownload noplaybackrate noremoteplayback"
+              disablePictureInPicture
+              onContextMenu={(event) => event.preventDefault()}
               key={`${item.application_id}-${pickedHere?.tapeId ?? 'latest'}`}
               ref={videoRef}
               src={src}

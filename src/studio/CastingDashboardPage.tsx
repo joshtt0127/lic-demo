@@ -73,7 +73,8 @@ const TABS = ['overview', 'roles', 'team', 'activity'] as const
 type Tab = (typeof TABS)[number]
 
 
-const SHORTLIST_STATUSES: ApplicationStatus[] = ['shortlisted', 'callback', 'cast']
+// CHG‑5 : « Shortlisted » compte le seul statut Shortlisted, comme la carte de My Projects.
+const SHORTLIST_STATUSES: ApplicationStatus[] = ['shortlisted']
 
 export function CastingDashboardPage() {
   const { castingId } = useParams()
@@ -131,7 +132,7 @@ export function CastingDashboardPage() {
   const [editingRole, setEditingRole] = useState<RoleRow | null>(null)
   const [roleDraft, setRoleDraft] = useState<RoleInput>({ name: '', roleType: 'supporting' })
   const [roleQuery, setRoleQuery] = useState('')
-  const [roleScope, setRoleScope] = useState<'all' | 'lead' | 'supporting' | 'booked'>('all')
+  const [roleScope, setRoleScope] = useState<'all' | 'lead' | 'supporting' | 'small' | 'booked'>('all')
   const [error, setError] = useState<string | null>(null)
 
   // Un brief de rôle validé — depuis le tableau de bord ou l'éditeur du
@@ -175,15 +176,15 @@ export function CastingDashboardPage() {
     const shortlist = rows.filter((candidate) => SHORTLIST_STATUSES.includes(candidate.status))
     const callbacks = rows.filter((candidate) => candidate.status === 'callback')
     const booked = rows.filter((candidate) => candidate.status === 'cast')
-    const tapesToReview = rows.filter(
-      (candidate) => candidate.has_self_tape && ['submitted', 'viewed'].includes(candidate.status),
-    ).length
+    // CHG‑4 : « to review » = New + In review, la même définition partout.
+    const tapesToReview = rows.filter((candidate) => ['submitted', 'viewed', 'under_review'].includes(candidate.status)).length
 
     return {
       perRole,
       roles,
       leads: roles.filter((role) => role.role_type === 'lead').length,
-      supporting: roles.filter((role) => role.role_type !== 'lead').length,
+      supporting: roles.filter((role) => role.role_type === 'supporting').length,
+      dayPlayers: roles.filter((role) => role.role_type === 'small').length,
       submissions,
       today,
       shortlist: shortlist.length,
@@ -209,9 +210,9 @@ export function CastingDashboardPage() {
   if (!casting.data) {
     return (
       <div className="flex flex-col gap-4">
-        <FormError>{errorMessage(casting.error, 'This casting call is not available')}</FormError>
+        <FormError>{errorMessage(casting.error, 'This project is not available')}</FormError>
         <Link to="/studio/projects" className="text-sm font-semibold text-link hover:underline">
-          Back to casting calls
+          Back to My Projects
         </Link>
       </div>
     )
@@ -242,7 +243,8 @@ export function CastingDashboardPage() {
     )
     .filter((role) => {
       if (roleScope === 'lead') return role.role_type === 'lead'
-      if (roleScope === 'supporting') return role.role_type !== 'lead'
+      if (roleScope === 'supporting') return role.role_type === 'supporting'
+      if (roleScope === 'small') return role.role_type === 'small'
       if (roleScope === 'booked') {
         return (stats.perRole.get(role.id) ?? []).some((candidate) => candidate.status === 'cast')
       }
@@ -254,7 +256,7 @@ export function CastingDashboardPage() {
   ).length
 
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-5">
+    <div className="flex w-full flex-col gap-5">
       <ProjectHeader
         castingId={data.id}
         projectId={data.project_id}
@@ -322,9 +324,9 @@ export function CastingDashboardPage() {
             />
             <Kpi
               icon={<Star className="h-4 w-4" />}
-              label="Shortlist"
+              label="Shortlisted"
               value={stats.shortlist}
-              detail={`${stats.readyForCallback} ready for callback`}
+              detail={stats.shortlist > 0 ? "Ready for callback" : "None yet"}
             />
             <Kpi
               icon={<CalendarDays className="h-4 w-4" />}
@@ -334,7 +336,7 @@ export function CastingDashboardPage() {
             />
             <Kpi
               icon={<Check className="h-4 w-4" />}
-              label="Booked"
+              label="Cast"
               value={stats.booked}
               detail={`of ${stats.roles.length} role${stats.roles.length === 1 ? '' : 's'}`}
             />
@@ -533,7 +535,8 @@ export function CastingDashboardPage() {
                   ['all', `All roles (${stats.roles.length})`],
                   ['lead', `Lead (${stats.leads})`],
                   ['supporting', `Supporting (${stats.supporting})`],
-                  ['booked', `Booked (${bookedRoles})`],
+                  ['small', `Day Player (${stats.dayPlayers})`],
+                  ['booked', `Cast (${bookedRoles})`],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -597,7 +600,7 @@ export function CastingDashboardPage() {
             <EmptyState
               icon={<Users className="h-5 w-5" />}
               title="No role yet"
-              description="A casting call needs at least one role before it can be published."
+              description="A project needs at least one role before it can go Live."
               action={<Button size="sm" onClick={() => setAddingRole(true)}>Add a role</Button>}
             />
           ) : (

@@ -132,7 +132,7 @@ export function StudioHome() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <Card className={cn('flex min-w-0 flex-col gap-4', attentionFirst && 'lg:order-2')} data-size={attentionFirst ? 'regular' : 'large'}>
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-[19px] font-bold text-ink">Your castings</h2>
+            <h2 className="font-display text-[19px] font-bold text-ink">Your projects</h2>
             <Link
               to="/studio/projects"
               className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-btn px-2 text-[13px] font-semibold text-muted transition-colors hover:bg-ink/5 hover:text-ink"
@@ -146,7 +146,7 @@ export function StudioHome() {
               compact
               icon={<Clapperboard className="h-5 w-5" />}
               title="No project yet"
-              description="Create one and publish its roles: talents see them straight away."
+              description="Create one, add its roles, then publish when it is ready."
               action={<NewProjectButton className="h-11 px-5 text-[14px]" />}
             />
           ) : (
@@ -282,7 +282,7 @@ function SessionCard({
               </span>
             </div>
             <p className="text-[14px] text-muted">
-              Computed from your castings — no estimates, no placeholders.
+              Computed from your projects — no estimates, no placeholders.
             </p>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Copy, ExternalLink, Film, LayoutGrid, Pencil, RotateCcw, Square, UserPlus } from 'lucide-react'
@@ -45,8 +45,8 @@ export function ProjectHeader({
   const overview = `/studio/casting/${castingId}`
   const tabs = [
     { to: `${overview}/review`, label: 'Casting Room' },
-    { to: overview, label: 'Overview' },
     { to: `${overview}?tab=roles`, label: 'Roles' },
+    { to: overview, label: 'Overview' },
     { to: `${overview}?tab=team`, label: 'Team' },
     { to: `${overview}?tab=activity`, label: 'Activity' },
   ]
@@ -58,6 +58,16 @@ export function ProjectHeader({
   // État local : la Casting Room réécrit l'URL (filtres) et effacerait ?invite.
   const [params] = useSearchParams()
   const [inviting, setInviting] = useState(() => params.get('invite') === '1')
+  // CHG‑9 : au défilement, le header se réduit à une barre compacte collante (titre + tabs).
+  const fullRef = useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const node = fullRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting), { rootMargin: '-96px 0px 0px 0px' })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
   return (
     <div className="flex flex-col gap-3">
       <Link
@@ -67,13 +77,20 @@ export function ProjectHeader({
         <ArrowLeft className="h-4 w-4" />
         {back?.label ?? 'Back to My Projects'}
       </Link>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-ink/5">
+      <div ref={fullRef} className="flex flex-wrap items-center gap-3">
+        {/* Rules : l'affiche et le titre ramènent à la page projet. */}
+        <Link
+          to={overview}
+          aria-label={`Open ${title}`}
+          className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-ink/5 transition-opacity hover:opacity-85"
+        >
           {posterUrl ? <img src={posterUrl} alt="" className="h-full w-full object-cover" /> : <Film className="h-5 w-5 text-muted" aria-hidden />}
-        </span>
+        </Link>
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2">
-            <span className="truncate font-display text-[1.15rem] font-extrabold text-ink">{title}</span>
+            <Link to={overview} className="truncate font-display text-[1.15rem] font-extrabold text-ink hover:underline">
+              {title}
+            </Link>
             {project && (
               <ProjectStatusBadges status={project.status} visibility={casting?.visibility as Visibility | undefined} />
             )}
@@ -138,6 +155,12 @@ export function ProjectHeader({
         </div>
       </div>
       {inviting && project && mayEdit && <InviteTalentsModal projectId={projectId} onClose={() => setInviting(false)} />}
+      <div className="sticky top-[89px] z-20 -mx-4 bg-paper/95 px-4 backdrop-blur sm:-mx-8 sm:px-8">
+      {compact && (
+        <Link to={overview} className="block truncate pt-2 font-display text-[14px] font-extrabold text-ink hover:underline">
+          {title}
+        </Link>
+      )}
       <nav aria-label="Project" className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map((tab) => {
           const active = here === tab.to
@@ -156,6 +179,7 @@ export function ProjectHeader({
           )
         })}
       </nav>
+      </div>
     </div>
   )
 }
