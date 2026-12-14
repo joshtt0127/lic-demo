@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { DEMO_PASSWORD, localEnv, signInAs } from './env'
+import { createProject } from './newProject'
 
 /**
  * The whole lifecycle of a casting, on the real database:
@@ -93,18 +94,8 @@ test('a casting goes from draft to cast, and the talent sees the truth at each s
   await signInAs(production, productionEmail, 'studio')
 
   // ── 1. Create a casting and a role through the UI: it starts as a draft ──
-  await production.goto('/studio/casting-calls/new')
-  await production.getByRole('radio', { name: 'New project' }).click()
-  await production.getByLabel('Project title').fill(projectTitle)
-  // Le projet et son annonce sont dans la même étape.
-
-  await production.getByLabel('Casting title').fill(`${projectTitle} — open call`)
-  await production.getByLabel('Auditions location').fill('Brest')
-  await production.getByRole('button', { name: /Create and add roles/ }).click()
-
-  await production.getByLabel('Role name').fill(roleName)
-  await production.getByRole('button', { name: /Add this role/ }).click()
-  await expect(production.getByText(roleName).first()).toBeVisible()
+  // New project, three steps; stopped at Review & publish (PF3).
+  await createProject(production, { title: projectTitle, location: 'Brest', role: roleName, publish: false })
 
   const castingId = (await admin
     .from('casting_calls')
@@ -121,7 +112,8 @@ test('a casting goes from draft to cast, and the talent sees the truth at each s
   await expect(talent.getByText(projectTitle)).toHaveCount(0)
 
   // ── 2. Publish: the role shows up and can be applied to ──
-  await production.getByRole('button', { name: /Publish casting/ }).click()
+  await production.getByRole('button', { name: 'Publish', exact: true }).click()
+  await production.getByRole('button', { name: 'Go to project' }).click()
   await production.waitForURL('**/studio/casting/**', { timeout: 30_000 })
 
   // On attend la publication **en base** avant de la chercher à l'écran : sinon
@@ -138,7 +130,7 @@ test('a casting goes from draft to cast, and the talent sees the truth at each s
     }, { timeout: 20_000, message: 'the casting must be published' })
     .toBe('published')
 
-  await expect(production.getByText('published').first()).toBeVisible({ timeout: 20_000 })
+  await expect(production.getByText('Live', { exact: true }).first()).toBeVisible({ timeout: 20_000 })
 
   await talent.goto('/talent')
   await expect(talent.getByText(projectTitle).first()).toBeVisible({ timeout: 20_000 })
@@ -148,14 +140,34 @@ test('a casting goes from draft to cast, and the talent sees the truth at each s
   await talent.getByRole('button', { name: /Submit application/ }).click()
   await expect(post.getByText('Submitted').first()).toBeVisible({ timeout: 20_000 })
 
-  // ── 3. Shortlist → callback → cast, from the production console ──
-  await production.reload()
-  await production.getByRole('button', { name: /^Submissions/ }).click()
-  const status = production.getByLabel(`Status of ${applicant.name}`, { exact: true })
-  for (const decision of ['shortlisted', 'callback', 'cast']) {
-    await status.selectOption(decision)
-    await expect(status).toHaveValue(decision, { timeout: 20_000 })
+  // ── 3. Shortlist → callback → cast, on the Board of The Casting Room ──
+  await production.goto(`/studio/casting/${castingId.id}/review`)
+  await production.getByRole('radio', { name: 'Board' }).click()
+  const moveTo = async (target: string) => {
+    await production.getByRole('button', { name: `Move ${applicant.name} to…` }).click()
+    await production.getByRole('menuitem', { name: target }).click()
   }
+  await moveTo('Shortlisted')
+  await expect
+    .poll(async () => (await admin.from('applications').select('status').eq('talent_id', applicant.id).single()).data?.status, { timeout: 20_000 })
+    .toBe('shortlisted')
+  // The card moves column (and remounts) once the board refetches: wait for it.
+  await expect(
+    production.getByRole('listitem', { name: /^Shortlisted, / }).getByText(applicant.name),
+  ).toBeVisible({ timeout: 20_000 })
+  await moveTo('Callback')
+  await production.getByRole('button', { name: /New self-tape/ }).click()
+  await production.getByLabel(/What you want to see|Instructions/).first().fill('The harbour scene again.')
+  await production.getByRole('button', { name: 'Send the callback' }).click()
+  await expect
+    .poll(async () => (await admin.from('applications').select('status').eq('talent_id', applicant.id).single()).data?.status, { timeout: 20_000 })
+    .toBe('callback')
+  await production.reload()
+  await expect(
+    production.getByRole('listitem', { name: /^Callback, / }).getByText(applicant.name),
+  ).toBeVisible({ timeout: 20_000 })
+  await moveTo('Cast')
+  await production.getByRole('button', { name: 'Confirm: cast' }).click()
 
   await expect
     .poll(async () => {
@@ -175,7 +187,7 @@ test('a casting goes from draft to cast, and the talent sees the truth at each s
   await expect(talent.getByText(/Audition update/).first()).toBeVisible({ timeout: 20_000 })
 
   // ── 4. The production books the role and closes submissions ──
-  await production.getByRole('button', { name: /^Roles/ }).click()
+  await production.getByRole('link', { name: 'Roles', exact: true }).click()
   // Le tableau des rôles a une version carte sur téléphone : on vise le
   // contrôle réellement affiché, pas les deux.
   await production
@@ -189,16 +201,14 @@ test('a casting goes from draft to cast, and the talent sees the truth at each s
     }, { timeout: 20_000 })
     .toBe('booked')
 
-  // A role that is cast must not offer an Apply button to anyone else.
+  // The last role is cast: nobody else can apply (the casting closes, below).
   const bystanderContext = await browser.newContext()
   const watcher = await bystanderContext.newPage()
   await signInAs(watcher, bystander.email, 'talent')
-  await watcher.goto('/talent')
-  const watchedPost = watcher.locator('li', { hasText: projectTitle }).first()
-  await expect(watchedPost.getByText('This role is cast')).toBeVisible({ timeout: 20_000 })
-  await expect(watchedPost.getByRole('button', { name: 'Apply' })).toHaveCount(0)
 
-  await production.getByRole('button', { name: /Close submissions/ }).click()
+  // Every role is cast: the project is Completed and stops taking submissions (CHG‑10).
+  await production.reload()
+  await expect(production.getByText('Completed', { exact: true }).first()).toBeVisible({ timeout: 20_000 })
   await expect
     .poll(async () => {
       const { data } = await admin

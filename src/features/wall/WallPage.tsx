@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Download, Expand, FlaskConical, LayoutGrid, Minimize2, MoveHorizontal, RotateCcw, Share2, Trash2 } from 'lucide-react'
+import { Download, Expand, FlaskConical, LayoutGrid, Minimize2, MoveHorizontal, RotateCcw, Share2, Trash2 } from 'lucide-react'
 import { Button, FormError, Input } from '@/components/ui'
 import { EditModal, Field } from '@/components/EditModal'
 import { Skeleton } from '@/components/Skeleton'
@@ -11,6 +11,7 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { useStudioMutations } from '@/features/studio/queries'
 import { canDecide as mayDecide, canEditProject, canSimulate } from '@/lib/access'
 import { useProjectAccess } from '@/features/projects/access'
+import { ProjectHeader, useProjectSetup } from '@/features/projects/ProjectHeader'
 import { listTalentContacts } from '@/data/repositories/projectTeam'
 import { errorMessage } from '@/lib/supabase'
 import { APPLICATION_STATUS_LABEL } from '@/lib/format'
@@ -73,6 +74,7 @@ export function WallPage() {
   const project = useWallProject(projectId)
   const roles = useWallRoles(projectId)
   const access = useProjectAccess(projectId).data
+  const castingId = useProjectSetup(projectId).data?.casting?.id
   const [params, setParams] = useSearchParams()
   const canEdit = canSimulate(access)
   const requestedBoard = parseBoard(params.get('board'))
@@ -519,25 +521,22 @@ export function WallPage() {
 
   return (
     <div className="flex flex-col gap-5 sm:gap-6">
+      {castingId && (
+        <ProjectHeader
+          castingId={castingId}
+          projectId={p.id}
+          title={p.title}
+          posterUrl={p.poster_url}
+          subtitle={meta.join(' · ') || null}
+          back={{ to: `/studio/casting/${castingId}/review`, label: p.title }}
+        />
+      )}
       <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex min-w-0 items-end gap-4">
-          {p.poster_url && (
-            <span className="hidden h-[102px] w-[68px] shrink-0 overflow-hidden rounded-[14px] shadow-card sm:block">
-              <PosterImage src={p.poster_url} alt={`${p.title} poster`} />
-            </span>
-          )}
           <div className="min-w-0">
-            <Link
-              to="/studio/projects"
-              className="-ml-1 inline-flex h-7 items-center gap-1.5 rounded-btn px-1 text-[12.5px] font-semibold text-muted hover:text-ink"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Projects
-            </Link>
-            <p className="tech-label mt-0.5">The Wall</p>
-            <h1 className="truncate font-display text-[1.7rem] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[2.1rem]">
-              {p.title}
+            <h1 className="font-display text-[1.5rem] font-extrabold leading-tight tracking-[-0.025em] text-ink sm:text-[1.8rem]">
+              The Wall
             </h1>
-            {meta.length > 0 && <p className="mt-0.5 truncate text-[13.5px] text-muted">{meta.join(' · ')}</p>}
           </div>
         </div>
 

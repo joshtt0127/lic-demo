@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { DEMO_PASSWORD, localEnv, signInAs } from './env'
+import { createProject } from './newProject'
+import { openFullReview } from './castingRoom'
 
 /**
  * The North Star of the POC (brief §44), end to end in a real browser, against
@@ -84,27 +86,16 @@ test('a casting reaches a talent, and their application reaches the production b
   await production.getByRole('button', { name: /Create and enter Let It Cast/ }).click()
   await production.waitForURL('**/studio', { timeout: 30_000 })
 
-  await production.getByRole('link', { name: /New casting/ }).first().click()
-  await expect(production.getByRole('heading', { name: 'New casting' })).toBeVisible()
-
-  // New project
-  await production.getByRole('radio', { name: 'New project' }).click()
-  await production.getByLabel('Project title').fill(projectTitle)
-  // Le projet et son annonce sont dans la même étape.
-
-  // Casting call
-  await expect(production.getByText('The casting call')).toBeVisible()
-  await production.getByLabel('Casting title').fill(`${projectTitle} — open call`)
-  await production.getByLabel('Auditions location').fill('Marseille')
-  await production.getByRole('button', { name: /Create and add roles/ }).click()
-
-  // Role
-  await expect(production.getByRole('heading', { name: 'Roles' })).toBeVisible()
-  await production.getByLabel('Role name').fill(roleName)
-  await production.getByLabel('Age from').fill('28')
-  await production.getByLabel('Age to').fill('45')
-  await production.getByRole('button', { name: /Add this role/ }).click()
-  await expect(production.getByText(roleName).first()).toBeVisible()
+  // New project, from the home button (PF3), in Team mode so the vote counts.
+  await createProject(production, {
+    title: projectTitle,
+    role: roleName,
+    ageFrom: '28',
+    ageTo: '45',
+    teamMode: 'Team',
+    publish: false,
+    fromHome: true,
+  })
 
   // LIC vérifie l'organisation — sans quoi elle prépare tout, mais ne publie
   // rien de public. C'est la barrière ajoutée en Phase 2, et ce parcours
@@ -115,9 +106,10 @@ test('a casting reaches a talent, and their application reaches the production b
     .eq('name', orgName)
 
   // Publish
-  await production.getByRole('button', { name: /Publish casting/ }).click()
+  await production.getByRole('button', { name: 'Publish', exact: true }).click()
+  await production.getByRole('button', { name: 'Go to project' }).click()
   await production.waitForURL('**/studio/casting/**', { timeout: 30_000 })
-  await expect(production.getByText('published').first()).toBeVisible()
+  await expect(production.getByText('Live', { exact: true }).first()).toBeVisible()
 
   // ── 2. Talent: sees the role and applies ──
   await signInAs(talent, talentEmail, 'talent')
@@ -146,11 +138,9 @@ test('a casting reaches a talent, and their application reaches the production b
     }, { timeout: 20_000, message: 'the application must reach the database' })
     .toBe('submitted')
 
-  await production.reload()
-  // The candidates live on the casting console (Submissions tab).
-  await production.getByRole('button', { name: /^Submissions/ }).click()
-  await expect(production.getByText('Nora Bennett').first()).toBeVisible({ timeout: 20_000 })
-  await production.getByRole('button', { name: 'Review' }).first().click()
+  // The candidates live in The Casting Room (CHG‑2).
+  const castingId = production.url().match(/casting\/([^/]+)\/review/)![1]
+  await openFullReview(production, castingId, 'Nora Bennett')
 
   await expect(production.getByText('Tape shot in Marseille.')).toBeVisible()
   await production.getByRole('button', { name: 'Yes', exact: true }).click()

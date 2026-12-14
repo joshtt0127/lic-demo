@@ -44,7 +44,7 @@ export const VISIBILITY_OPTIONS: {
 }[] = [
   { value: 'internal', label: 'Team only', hint: 'Your production team.', icon: Lock },
   { value: 'applicants', label: 'Talents', hint: 'Everyone who can see the casting.', icon: Users },
-  { value: 'public', label: 'Public', hint: 'Also on the public share link.', icon: Globe },
+  { value: 'public', label: 'Share link', hint: 'Also visible on the public share link.', icon: Globe },
 ]
 
 export type BriefVideoValue = { url: string; visibility: BriefVisibility }

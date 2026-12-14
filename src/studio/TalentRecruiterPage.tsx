@@ -285,7 +285,7 @@ export function TalentRecruiterPage() {
             Export shortlist
           </Button>
           <Link
-            to="/studio/casting-calls/new"
+            to="/studio/projects/new"
             className="inline-flex h-10 items-center gap-2 rounded-btn bg-ink px-4 text-sm font-semibold text-white transition-colors hover:bg-ink/90"
           >
             <Plus className="h-4 w-4" />
@@ -679,7 +679,7 @@ export function TalentRecruiterPage() {
               description="A campaign is a casting call with its roles."
               action={
                 <Link
-                  to="/studio/casting-calls/new"
+                  to="/studio/projects/new"
                   className="inline-flex h-10 items-center rounded-field bg-ink px-4 text-[14px] font-bold text-white"
                 >
                   New campaign

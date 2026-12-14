@@ -55,7 +55,7 @@ async function makeAccount(email: string, type: 'talent' | 'production', name: s
   return data.user.id
 }
 
-test('changing what matters reaches the applicants; closing settles them', async () => {
+test('changing what matters reaches the applicants; the project end settles them', async () => {
   const stamp = Date.now()
   const ownerEmail = `e2e.chg.owner.${stamp}@letitcast.dev`
   const talentEmail = `e2e.chg.talent.${stamp}@letitcast.dev`
@@ -163,8 +163,14 @@ test('changing what matters reaches the applicants; closing settles them', async
     }, { timeout: 20_000 })
     .toBe(true)
 
-  // ── Fermer le casting règle ce qui restait en route ──
+  // ── End submissions ne tranche pour personne : l'équipe décide en Selection (CHG‑10) ──
   await owner.from('casting_calls').update({ status: 'closed' }).eq('id', casting!.id)
+  await new Promise((resolve) => setTimeout(resolve, 1_500))
+  const { data: stillOpen } = await admin.from('applications').select('status').eq('id', application!.id).single()
+  expect(stillOpen?.status, 'closing submissions decides nothing').not.toBe('not_selected')
+
+  // ── La fin du projet règle ce qui restait en route, et le dit (Production Rules, « Passed talent ») ──
+  await owner.from('projects').update({ status: 'archived' }).eq('id', project!.id)
 
   await expect
     .poll(async () => {
@@ -182,7 +188,7 @@ test('changing what matters reaches the applicants; closing settles them', async
     .select('type')
     .eq('entity_id', application!.id)
     .eq('type', 'PASSED')
-  expect(settled ?? [], 'closing decided, and said so').toHaveLength(1)
+  expect(settled ?? [], 'the end of the project decided, and said so').toHaveLength(1)
 
   const { data: told } = await admin
     .from('notifications')
@@ -331,28 +337,23 @@ test('a production chooses who can see a casting, and whether a role needs a tap
   await admin
     .from('organization_members')
     .insert({ org_id: org!.id, profile_id: ownerId, role: 'owner', status: 'active' })
-  const { data: project } = await admin
-    .from('projects')
-    .insert({ org_id: org!.id, created_by: ownerId, title: `Chosen ${stamp}` })
-    .select('id')
-    .single()
 
+  // New project is always a blank form (CHG‑12): visibility at step 1.
   await signInAs(page, ownerEmail, 'studio')
-  await page.goto('/studio/casting-calls/new')
-
-  // Étape 1 : reprendre le projet existant.
-  await page.getByRole('button', { name: new RegExp(`Chosen ${stamp}`) }).first().click()
-  await page.getByRole('button', { name: 'Continue' }).click()
-
-  // Étape 2 : le casting, et qui peut le voir.
-  await page.getByLabel('Casting title').fill(`Chosen ${stamp} — call`)
-  await page.getByRole('button', { name: /Anyone with the link/ }).click()
+  await page.goto('/studio/projects/new')
+  await page.getByLabel('Title', { exact: true }).fill(`Chosen ${stamp}`)
+  await page.getByRole('radio', { name: /Unlisted/ }).click()
   await page.getByRole('button', { name: 'Create and add roles' }).click()
 
-  // Étape 3 : un rôle qui exige une tape.
+  // Step 2: a role that requires a tape.
   await page.getByLabel('Role name').fill(`Silent ${stamp}`)
   await page.getByLabel('A self-tape is required for this role').click()
   await page.getByRole('button', { name: 'Add this role' }).click()
+
+  const project = await expect
+    .poll(async () => (await admin.from('projects').select('id').eq('title', `Chosen ${stamp}`).maybeSingle()).data?.id ?? null, { timeout: 20_000 })
+    .not.toBeNull()
+    .then(async () => (await admin.from('projects').select('id').eq('title', `Chosen ${stamp}`).single()).data)
 
   await expect
     .poll(async () => {
@@ -423,7 +424,7 @@ test('a production edits a published casting from the app, and applicants are to
 
   await signInAs(page, ownerEmail, 'studio')
   await page.goto(`/studio/casting/${casting!.id}`)
-  await page.getByRole('button', { name: 'Edit casting' }).click()
+  await page.getByRole('link', { name: 'Edit project' }).click()
 
   // L'avertissement n'apparaît que parce que quelqu'un a candidaté.
   await expect(page.getByText(/1 person has applied/)).toBeVisible({ timeout: 20_000 })

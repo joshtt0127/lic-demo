@@ -19,7 +19,8 @@
 export type AccountType = 'talent' | 'production'
 export type OrgRole = 'owner' | 'admin' | 'casting_director' | 'member' | 'viewer'
 export type MemberStatus = 'active' | 'invited' | 'removed'
-export type ProjectStatus = 'draft' | 'casting' | 'callbacks' | 'pre_production' | 'cast' | 'archived'
+/** draft = Draft · casting = Live · selection = Selection (PF3). */
+export type ProjectStatus = 'draft' | 'casting' | 'selection' | 'callbacks' | 'pre_production' | 'cast' | 'archived'
 export type CastingStatus = 'draft' | 'published' | 'closed' | 'archived'
 /**
  * `private` est la valeur d'origine, gardée pour les lignes historiques ;
@@ -267,6 +268,23 @@ export type OrganizationInviteRow = {
   expires_at: string
   accepted_at: string | null
   created_at: string
+  /** Invite member (S‑21) : les projets où l'ajouter à l'arrivée. */
+  project_ids: string[]
+  resent_at: string | null
+}
+
+/** Invite to team (S‑22) : un Guest, sur un seul projet. */
+export type ProjectInviteRow = {
+  id: string
+  project_id: string
+  email: string
+  project_role: ProjectRoleDb
+  token: string
+  invited_by: string | null
+  expires_at: string
+  accepted_at: string | null
+  resent_at: string | null
+  created_at: string
 }
 
 export type ProjectRow = {
@@ -292,6 +310,8 @@ export type ProjectRow = {
   /** Permissions matrix over the default of the team mode (empty = default). */
   permissions: Record<string, unknown>
   duplicated_from: string | null
+  /** « Continue setup » : l'étape quittée (null une fois publié). */
+  setup_step: number | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -354,6 +374,10 @@ export type RoleRow = {
   sort_order: number
   /** Groupe propre à la production (« La famille Parc »), en plus du type. */
   role_group: string | null
+  /** Null = rôle en Draft, invisible des talents. */
+  published_at: string | null
+  talent_type: string | null
+  selftape_max_seconds: number | null
   created_at: string
   updated_at: string
 }
@@ -1064,6 +1088,7 @@ export type Database = {
       wall_selection_history: Writable<WallSelectionHistoryRow, 'role_id' | 'project_id'>
       wall_scenarios: Writable<WallScenarioRow, 'project_id' | 'name'>
       tape_stills: Writable<TapeStillRow, 'self_tape_id' | 'org_id' | 'path'>
+      project_invites: Writable<ProjectInviteRow, 'project_id' | 'email'>
     }
     Views: {
       v_candidates: ReadOnly<CandidateViewRow>
@@ -1155,6 +1180,30 @@ export type Database = {
         Args: { p_role: string; p_application: string | null }
         Returns: void
       }
+      publish_missing: {
+        Args: { p_project: string; p_roles: string[] }
+        Returns: string[]
+      }
+      publish_project: {
+        Args: { p_project: string; p_roles: string[] }
+        Returns: void
+      }
+      publish_role: {
+        Args: { p_role: string }
+        Returns: void
+      }
+      end_submissions: {
+        Args: { p_project: string }
+        Returns: void
+      }
+      reopen_submissions: {
+        Args: { p_project: string; p_deadline: string }
+        Returns: void
+      }
+      duplicate_project: {
+        Args: { p_source: string; p_title: string; p_with_poster?: boolean; p_with_brief?: boolean; p_with_roles?: boolean }
+        Returns: string
+      }
       set_scenario_slot: {
         Args: { p_scenario: string; p_role: string; p_application: string | null }
         Returns: void
@@ -1165,6 +1214,55 @@ export type Database = {
       }
       set_wall_order: {
         Args: { p_project: string; p_order: string[] | null }
+        Returns: void
+      }
+      invite_to_project: {
+        Args: { p_project: string; p_email: string; p_role?: ProjectRoleDb }
+        Returns: Record<string, unknown> | null
+      }
+      add_collaborator: {
+        Args: { p_project: string; p_profile: string; p_role?: ProjectRoleDb }
+        Returns: void
+      }
+      my_collaborators: {
+        Args: Record<string, never>
+        Returns: {
+          profile_id: string
+          name: string
+          avatar_url: string | null
+          job_title: string | null
+          email: string
+          projects: number
+          last_project: string | null
+          orgs: string[]
+        }[]
+      }
+      accept_invite: {
+        Args: { p_token: string }
+        Returns: Record<string, unknown> | null
+      }
+      describe_invite: {
+        Args: { p_token: string }
+        Returns: Record<string, unknown> | null
+      }
+      resend_invite: {
+        Args: { p_invite: string }
+        Returns: void
+      }
+      revoke_project_invite: {
+        Args: { p_invite: string }
+        Returns: void
+      }
+      remove_project_member: {
+        Args: { p_project: string; p_profile: string }
+        Returns: void
+      }
+      leave_project: {
+        Args: { p_project: string }
+        Returns: void
+      }
+      remove_org_member: {
+        Args: { p_org: string; p_profile: string }
         Returns: void
       }
     }

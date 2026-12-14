@@ -206,6 +206,37 @@ vue multi-rôles). Changer de vue garde tri, filtres, sélection et **position d
 revue** (`cursor`, réaffichée au centre). Clavier en List : ↑↓/J K, Entrée = Watch,
 X = sélection, S = shortlist.
 
+## Projet : création et cycle de vie (PF3, CHG‑10, CHG‑12)
+
+Un casting par projet (tables gardées, casting invisible à l'écran). **New project**
+(`/studio/projects/new`, puis `/studio/projects/:id/setup?step=1|2|3`,
+`studio/NewProjectPage.tsx`) : toujours un formulaire vierge, trois étapes
+(The project · Roles · Review & publish). Draft dès qu'il a un Title, invisible
+des talents ; « Continue setup » reprend à `projects.setup_step`. « Publish »
+(`publish_project`) reste grisé avec la liste de `publish_missing()` ; chaque
+rôle a « Publish now » ; un rôle non coché ou ajouté plus tard reste Draft
+(`roles.published_at` null) jusqu'à « Publish role ». Duplicate
+(`duplicate_project`) : nouveau Draft avec `duplicated_from`, l'origine intacte.
+`casting-calls/new` redirige ici.
+
+- **Un seul statut par projet** (`features/projects/lifecycle.ts`) : Draft
+  (`draft`) · Live (`casting`) · Selection (`selection`) · Completed (`cast`) ·
+  Archived. La **visibilité** est à part : Open (aucun badge) · 🔗 Unlisted ·
+  🔒 Closed (`VisibilityBadge.tsx`). Le projet suit son casting
+  (`project_follows_casting`) ; la deadline passée → Selection (cron
+  `sweep_submission_deadlines`) ; End submissions / Reopen (nouvelle deadline)
+  dans le casting header ; le dernier Cast → Completed et ferme les candidatures.
+- **Fermer les candidatures ne tranche pour personne** : en Selection l'équipe
+  décide. Les talents passés sont prévenus ensemble à Completed, ou à Archived
+  (« will not move forward ») : `tell_passes_when_project_ends`.
+- **Casting header** commun (`features/projects/ProjectHeader.tsx`) sur la
+  Casting Room, l'Overview (onglets Roles, Team, Activity via `?tab=`) et le
+  Wall (retour vers le projet) : statut, Edit project (`?edit=1`), Copy link
+  (pas en Closed), View as talent, End/Reopen submissions, The Wall. Plus
+  d'onglets Submissions/Shortlist/Callbacks : ils redirigent vers la Casting Room.
+- Transition de page : `FrozenOutlet` (sinon la nouvelle page montait deux fois
+  et un formulaire ouvert depuis un lien perdait sa saisie).
+
 ## The Wall (`/studio/projects/:id/wall`)
 
 Le mur de casting d'un projet : une carte par rôle (`src/features/wall/`), en

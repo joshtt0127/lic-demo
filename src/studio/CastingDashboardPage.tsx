@@ -1,15 +1,10 @@
-import { withFlag } from '@/lib/languageFlags'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { LayoutGrid,
-  ArrowLeft,
+import {
   ArrowUpRight,
   CalendarDays,
   Check,
-  Copy,
-  Eye,
-  ExternalLink,
   FileText,
   Users,
   LifeBuoy,
@@ -17,17 +12,16 @@ import { LayoutGrid,
   Pencil,
   Plus,
   Search,
-  Send,
   Sparkles,
   Star,
   Trash2,
 } from 'lucide-react'
-import { Avatar, Button, Card, FormError, Input, SelectInput, Spinner, Tag } from '@/components/ui'
+import { Avatar, Button, Card, FormError, Input, SelectInput, Tag } from '@/components/ui'
 import { Skeleton } from '@/components/Skeleton'
 import { EmptyState } from '@/components/EmptyState'
 import { useToast } from '@/components/Toast'
 import { useAuth } from '@/features/auth/AuthProvider'
-import { useCurrentOrganization, useOrgMayPublish, useOrgMembers } from '@/features/organizations/queries'
+import { useCurrentOrganization, useOrgMembers } from '@/features/organizations/queries'
 import { MessageTalentModal } from '@/features/messaging/MessageTalentModal'
 import { ROLE_STATUS_LABEL, ROLE_STATUSES } from '@/features/castings/lifecycle'
 import { can } from '@/lib/access'
@@ -42,8 +36,6 @@ import {
 } from '@/features/studio/queries'
 import { useLanguagesCatalog } from '@/features/talent/queries'
 import { ROLE_TYPE_LABEL,
-  APPLICATION_STATUS_LABEL,
-  APPLICATION_STATUS_TONE,
   formatDate,
   formatDateShort,
   relativeTime,
@@ -58,22 +50,15 @@ import type {
   RoleRow,
   RoleStatus,
 } from '@/types/database'
-import type { AttentionBand, IntelligenceFeedRow } from '@/types/database'
-import { useIntelligenceFeed } from '@/features/intelligence/queries'
-import {
-  BAND_DESCRIPTION,
-  BAND_LABEL,
-  CHECK_LABEL,
-  READINESS_LABEL,
-  explainReason,
-} from '@/features/intelligence/reasons'
 import type { RoleInput } from '@/data/repositories/castings'
 import { RoleForm } from './NewCastingPage'
+import { ProjectTeamTab } from '@/features/projects/ProjectTeamTab'
+import { ProjectHeader } from '@/features/projects/ProjectHeader'
+import { publishRole } from '@/data/repositories/projectLifecycle'
 import { EditCastingModal } from '@/studio/EditCastingModal'
 import { CandidateReviewModal } from './CandidateReviewModal'
 import { VideoCastingBreakdown } from '@/features/briefs/VideoCastingBreakdown'
 import { toCastingDraft, toRoleDraft, type Accepted } from '@/features/briefs/mapping'
-import { PosterImage } from '@/components/PosterImage'
 
 /**
  * Casting call dashboard — the production-side cockpit for one casting.
@@ -83,18 +68,9 @@ import { PosterImage } from '@/components/PosterImage'
  * the health read-out are derived, so they cannot drift.
  */
 
-const TABS = ['overview', 'roles', 'submissions', 'shortlist', 'callbacks', 'team', 'activity'] as const
+const TABS = ['overview', 'roles', 'team', 'activity'] as const
 type Tab = (typeof TABS)[number]
 
-const TAB_LABEL: Record<Tab, string> = {
-  overview: 'Overview',
-  roles: 'Roles',
-  submissions: 'Submissions',
-  shortlist: 'Shortlist',
-  callbacks: 'Callbacks',
-  team: 'Team',
-  activity: 'Activity',
-}
 
 const SHORTLIST_STATUSES: ApplicationStatus[] = ['shortlisted', 'callback', 'cast']
 
@@ -109,13 +85,27 @@ export function CastingDashboardPage() {
   const casting = useOrgCasting(castingId)
   const roleIds = (casting.data?.roles ?? []).map((role) => role.id)
   const candidates = useCandidatesForRoles(roleIds)
-  const attention = useIntelligenceFeed(castingId)
   const activity = useCastingActivity(candidates.data)
   const members = useOrgMembers(organization?.id)
   const languages = useLanguagesCatalog()
   const mutations = useStudioMutations(organization?.id, profile?.id)
 
-  const tab = (params.get('tab') as Tab) ?? 'overview'
+  const requestedTab = params.get('tab')
+  const tab: Tab = TABS.includes(requestedTab as Tab) ? (requestedTab as Tab) : 'overview'
+  const roomUrl = `/studio/casting/${castingId}/review`
+  // CHG‑2 : Submissions, Shortlist et Callbacks vivent dans The Casting Room.
+  const legacyStatus: Record<string, string> = { submissions: '', shortlist: '?status=shortlisted', callbacks: '?status=callback' }
+  useEffect(() => {
+    if (requestedTab && requestedTab in legacyStatus) navigate(roomUrl + legacyStatus[requestedTab], { replace: true })
+  }, [requestedTab]) // eslint-disable-line react-hooks/exhaustive-deps
+  // « Edit project » du casting header ouvre l'édition ici.
+  useEffect(() => {
+    if (params.get('edit') !== '1') return
+    setEditing(true)
+    const search = new URLSearchParams(params)
+    search.delete('edit')
+    setParams(search, { replace: true })
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   const setTab = (next: Tab) => {
     const search = new URLSearchParams(params)
     if (next === 'overview') search.delete('tab')
@@ -124,15 +114,12 @@ export function CastingDashboardPage() {
   }
 
   // What this member is allowed to do — mirrors the RLS policies.
-  const mayPublish = can(organization?.role, 'casting:publish')
   // Une organisation non vérifiée prépare tout, mais ne met pas en ligne : c'est
   // la seule barrière entre un comédien et un faux casting. On le dit ici plutôt
   // que de laisser la base refuser sans explication.
   const [editing, setEditing] = useState(false)
   // La base dit si la vérification est exigée (réglage `require_verified_org`) :
   // tant que la réponse n'est pas arrivée, on ne bloque pas le bouton.
-  const orgMayPublish = useOrgMayPublish(organization?.id).data ?? true
-  const orgSuspended = organization?.verification_status === 'suspended'
   const mayManageRoles = can(organization?.role, 'role:manage')
   const mayMessage = can(organization?.role, 'message:send')
 
@@ -229,7 +216,6 @@ export function CastingDashboardPage() {
   }
 
   const data = casting.data
-  const published = data.status === 'published'
   const health = castingHealth({
     status: data.status,
     roles: stats.roles.length,
@@ -237,9 +223,6 @@ export function CastingDashboardPage() {
     tapesToReview: stats.tapesToReview,
     deadlineAt: data.deadline_at,
   })
-  const publicLink = `${window.location.origin}${import.meta.env.BASE_URL}casting/${data.id}`
-  const languageName = (code: string) =>
-    withFlag(code, (languages.data ?? []).find((language) => language.code === code)?.name ?? code)
 
   async function run(action: () => Promise<unknown>, message: string, success?: string) {
     setError(null)
@@ -270,166 +253,22 @@ export function CastingDashboardPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-5">
-      <button
-        onClick={() => navigate('/studio/casting-calls')}
-        className="-ml-2 inline-flex h-9 w-fit items-center gap-2 rounded-btn px-2 text-[15px] font-medium text-muted transition-colors hover:bg-ink/5 hover:text-ink"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Back to all castings
-      </button>
+      <ProjectHeader
+        castingId={data.id}
+        projectId={data.project_id}
+        title={data.project?.title ?? data.title}
+        posterUrl={data.project?.poster_url}
+        subtitle={[
+          data.project?.production_type,
+          data.project?.company_name,
+          data.deadline_at ? `Deadline ${formatDate(data.deadline_at)}` : null,
+          data.location,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      />
 
       {error && <FormError>{error}</FormError>}
-
-      {/* ── Header ── */}
-      {/* Les actions passent sous le titre : à côté, elles l'écrasaient en
-          colonne d'une lettre dès que l'écran se resserrait. */}
-      <Card className="flex flex-col gap-5">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-        <span className="h-44 w-[118px] shrink-0 overflow-hidden rounded-[14px] bg-line sm:h-28 sm:w-20">
-          <PosterImage src={data.project?.poster_url ?? undefined} placeholder />
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">
-            {[data.project?.production_type, data.project?.company_name, data.project?.genre]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-          <h1 className="mt-1 font-display text-[1.7rem] font-extrabold tracking-[-0.03em] text-ink sm:text-[2.2rem]">
-            {data.project?.title ?? data.title}
-          </h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-muted">
-            <span>
-              {data.deadline_at ? `Casting closes ${formatDate(data.deadline_at)}` : 'No deadline'}
-            </span>
-            {(data.project?.shooting_start || data.project?.shooting_end) && (
-              <span>
-                · Shooting {formatDateShort(data.project?.shooting_start)}
-                {data.project?.shooting_end ? `–${formatDateShort(data.project.shooting_end)}` : ''}
-              </span>
-            )}
-            {data.location && <span>· {data.location}</span>}
-          </p>
-        </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-          {/* La règle de modification existait en base sans son geste : une
-              annonce publiée n'était éditable nulle part. */}
-          {mayPublish && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Pencil className="h-3.5 w-3.5" />}
-              onClick={() => setEditing(true)}
-            >
-              Edit casting
-            </Button>
-          )}
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Copy className="h-3.5 w-3.5" />}
-            onClick={() => {
-              void navigator.clipboard.writeText(publicLink)
-              toast('Casting link copied')
-            }}
-          >
-            Share
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ExternalLink className="h-3.5 w-3.5" />}
-            onClick={() => window.open(publicLink, '_blank', 'noopener')}
-          >
-            View as talent
-          </Button>
-          <Link
-            to={`/studio/casting/${data.id}/review`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-field bg-ink px-3.5 text-[13px] font-bold text-white transition-colors hover:bg-ink/90"
-          >
-            <PlayCircle className="h-3.5 w-3.5" />
-            The Casting Room
-          </Link>
-          <Link
-            to={`/studio/projects/${data.project_id}/wall`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-field border border-line bg-card px-3.5 text-[13px] font-bold text-ink transition-colors hover:bg-paper"
-          >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            The Wall
-          </Link>
-          {!mayPublish ? null : !published && (orgSuspended || !orgMayPublish) ? (
-            <span className="inline-flex max-w-[320px] items-center rounded-field bg-cream px-3 py-2 text-[12.5px] leading-snug text-ink">
-              {orgSuspended
-                ? 'This organization is suspended and cannot publish.'
-                : 'Your organization needs to be verified before its castings go public. Everything else stays editable.'}
-            </span>
-          ) : published ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={mutations.setCastingStatus.isPending}
-              onClick={() =>
-                run(
-                  () => mutations.setCastingStatus.mutateAsync({ id: data.id, status: 'closed' }),
-                  'Could not close the casting',
-                  'Casting closed',
-                )
-              }
-            >
-              Close submissions
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              icon={mutations.setCastingStatus.isPending ? <Spinner /> : <Send className="h-3.5 w-3.5" />}
-              disabled={stats.roles.length === 0 || mutations.setCastingStatus.isPending}
-              onClick={() =>
-                run(
-                  () => mutations.setCastingStatus.mutateAsync({ id: data.id, status: 'published' }),
-                  'Could not publish the casting',
-                  'Casting published — talents can apply now',
-                )
-              }
-            >
-              {data.status === 'closed' ? 'Re-open' : 'Publish'}
-            </Button>
-          )}
-        </div>
-      </Card>
-
-      {/* ── Tabs ── */}
-      <nav className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-line">
-        {TABS.map((item) => {
-          const count =
-            item === 'roles'
-              ? stats.roles.length
-              : item === 'submissions'
-                ? stats.submissions
-                : item === 'shortlist'
-                  ? stats.shortlist
-                  : item === 'callbacks'
-                    ? stats.callbacks
-                    : null
-          return (
-            <button
-              key={item}
-              onClick={() => setTab(item)}
-              className={cn(
-                'relative shrink-0 px-3.5 pb-3 pt-2 text-[15px] font-semibold transition-colors',
-                tab === item ? 'text-ink' : 'text-muted hover:text-ink',
-              )}
-            >
-              {TAB_LABEL[item]}
-              {count !== null && count > 0 && (
-                <span className="ml-1.5 font-mono text-[11px] text-muted">{count}</span>
-              )}
-              {tab === item && <span className="absolute inset-x-2 -bottom-px h-[2px] bg-ink" />}
-            </button>
-          )
-        })}
-      </nav>
 
       {/* ── Overview ── */}
       {tab === 'overview' && (
@@ -556,6 +395,19 @@ export function CastingDashboardPage() {
                 </div>
 
                 <RolesTable
+                  onPublish={
+                    mayManageRoles && data.status !== 'draft'
+                      ? (role) =>
+                          run(
+                            async () => {
+                              await publishRole(role.id)
+                              await casting.refetch()
+                            },
+                            'Could not publish the role',
+                            `${role.name} is live`,
+                          )
+                      : undefined
+                  }
                   compact
                   roles={filteredRoles.slice(0, 5)}
                   perRole={stats.perRole}
@@ -565,7 +417,7 @@ export function CastingDashboardPage() {
                       'Could not change the role status',
                     )
                   }
-                  onOpen={() => setTab('submissions')}
+                  onOpen={() => navigate(roomUrl)}
                   auditionsHref={(role) => `/studio/casting/${data.id}/review?role=${role.id}`}
                 />
 
@@ -748,6 +600,19 @@ export function CastingDashboardPage() {
             />
           ) : (
             <RolesTable
+              onPublish={
+                mayManageRoles && data.status !== 'draft'
+                  ? (role) =>
+                      run(
+                        async () => {
+                          await publishRole(role.id)
+                          await casting.refetch()
+                        },
+                        'Could not publish the role',
+                        `${role.name} is live`,
+                      )
+                  : undefined
+              }
               roles={filteredRoles}
               perRole={stats.perRole}
               editable={mayManageRoles}
@@ -766,7 +631,7 @@ export function CastingDashboardPage() {
                   'Role deleted',
                 )
               }
-              onOpen={() => setTab('submissions')}
+              onOpen={() => navigate(roomUrl)}
               auditionsHref={(role) => `/studio/casting/${data.id}/review?role=${role.id}`}
             />
           )}
@@ -785,6 +650,8 @@ export function CastingDashboardPage() {
                 languages: editingRole.languages,
                 skills: editingRole.skills,
                 selftapeInstructions: editingRole.selftape_instructions,
+                talentType: editingRole.talent_type,
+                selftapeMaxSeconds: editingRole.selftape_max_seconds,
                 selfTapeRequired: editingRole.self_tape_required,
                 sidesUrl: editingRole.sides_url,
               }}
@@ -826,6 +693,8 @@ export function CastingDashboardPage() {
                         languages: editingRole.languages,
                         skills: editingRole.skills,
                         selftapeInstructions: editingRole.selftape_instructions,
+                        talentType: editingRole.talent_type,
+                        selftapeMaxSeconds: editingRole.selftape_max_seconds,
                         selfTapeRequired: editingRole.self_tape_required,
                         sidesUrl: editingRole.sides_url,
                         // Ce que le formulaire ne montre pas ne doit pas être effacé.
@@ -846,29 +715,8 @@ export function CastingDashboardPage() {
         </Card>
       )}
 
-      {/* ── Candidate lists ── */}
-      {(tab === 'submissions' || tab === 'shortlist' || tab === 'callbacks') && (
-        <CandidateList
-          title={TAB_LABEL[tab]}
-          candidates={
-            tab === 'submissions'
-              ? rows
-              : tab === 'shortlist'
-                ? rows.filter((candidate) => SHORTLIST_STATUSES.includes(candidate.status))
-                : rows.filter((candidate) => candidate.status === 'callback')
-          }
-          roles={stats.roles}
-          loading={candidates.isLoading}
-          languageName={languageName}
-          /* Les bandes n'ont de sens que sur la liste complète : Shortlist et
-             Callbacks sont déjà des sélections faites à la main. */
-          attention={tab === 'submissions' ? (attention.data ?? []) : []}
-          onReview={setReviewing}
-        />
-      )}
-
       {/* ── Team ── */}
-      {tab === 'team' && <TeamCard members={members.data ?? []} loading={members.isLoading} full />}
+      {tab === 'team' && <ProjectTeamTab projectId={data.project_id} orgId={organization?.id} />}
 
       {/* ── Activity ── */}
       {tab === 'activity' && (
@@ -976,6 +824,7 @@ function RolesTable({
   onDelete,
   onOpen,
   auditionsHref,
+  onPublish,
 }: {
   roles: RoleRow[]
   perRole: Map<string, CandidateViewRow[]>
@@ -989,7 +838,27 @@ function RolesTable({
   onOpen: () => void
   /** Casting → Role → Auditions : la file de ce rôle (Audition Review Queue). */
   auditionsHref?: (role: RoleRow) => string
+  /** Un rôle Draft d'un projet publié : invisible des talents jusqu'à « Publish role » (CHG‑12). */
+  onPublish?: (role: RoleRow) => void
 }) {
+  const draftBadge = (role: RoleRow) =>
+    role.published_at ? null : (
+      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+        <Tag>Draft</Tag>
+        {onPublish && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onPublish(role)
+            }}
+            className="text-[12px] font-semibold text-link hover:underline"
+          >
+            Publish role
+          </button>
+        )}
+      </span>
+    )
   if (roles.length === 0) {
     return <EmptyState compact title="No role matches" />
   }
@@ -1032,6 +901,7 @@ function RolesTable({
                       .join(' · ') || 'No criteria set'}
                   </span>
                 </button>
+                {draftBadge(role)}
                 <Tag tone={role.role_type === 'lead' ? 'link' : 'cream'}>
                   {ROLE_TYPE_LABEL[role.role_type]}
                 </Tag>
@@ -1136,6 +1006,7 @@ function RolesTable({
                       </span>
                     </span>
                   </button>
+                  <span className="pl-11">{draftBadge(role)}</span>
                 </td>
                 <td className="px-2 py-3">
                   <Tag tone={role.role_type === 'lead' ? 'link' : 'cream'}>
@@ -1209,311 +1080,6 @@ function RolesTable({
       </table>
       </div>
     </>
-  )
-}
-
-const BAND_ORDER: AttentionBand[] = ['priority', 'discovery', 'all']
-
-function CandidateList({
-  title,
-  candidates,
-  roles,
-  loading,
-  languageName,
-  onReview,
-  attention = [],
-}: {
-  title: string
-  candidates: CandidateViewRow[]
-  roles: RoleRow[]
-  loading: boolean
-  languageName: (code: string) => string
-  onReview: (candidate: CandidateViewRow) => void
-  attention?: IntelligenceFeedRow[]
-}) {
-  const [roleFilter, setRoleFilter] = useState('')
-  const [query, setQuery] = useState('')
-
-  const rows = candidates
-    .filter((candidate) => (roleFilter ? candidate.role_id === roleFilter : true))
-    .filter((candidate) =>
-      query.trim() ? candidate.name.toLowerCase().includes(query.trim().toLowerCase()) : true,
-    )
-
-  const byApplication = useMemo(
-    () => new Map(attention.map((row) => [row.application_id, row])),
-    [attention],
-  )
-
-  /**
-   * Les bandes, remplies avec les candidats affichés.
-   *
-   * Un candidat que le feed ne connaît pas encore — une candidature arrivée
-   * depuis le dernier calcul — retombe dans « All applicants » plutôt que de
-   * disparaître. C'est la règle qui compte le plus ici : l'ordre peut être
-   * périmé, la liste ne peut jamais être incomplète.
-   */
-  const groups = useMemo(() => {
-    const buckets = new Map<AttentionBand, CandidateViewRow[]>(
-      BAND_ORDER.map((band) => [band, [] as CandidateViewRow[]]),
-    )
-    for (const candidate of rows) {
-      const row = byApplication.get(candidate.application_id)
-      buckets.get(row?.band ?? 'all')!.push(candidate)
-    }
-    for (const [band, bucket] of buckets) {
-      bucket.sort((a, b) => {
-        const left = byApplication.get(a.application_id)?.queue_rank
-        const right = byApplication.get(b.application_id)?.queue_rank
-        if (left === undefined || right === undefined) return 0
-        return left - right
-      })
-      if (bucket.length === 0) buckets.delete(band)
-    }
-    return [...buckets.entries()]
-  }, [rows, byApplication])
-
-  const banded = attention.length > 0 && groups.length > 0
-
-  return (
-    <Card className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-[19px] font-bold text-ink">
-          {title} <span className="font-mono text-[14px] text-muted">{rows.length}</span>
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            icon={<Search className="h-4 w-4" />}
-            placeholder="Search a candidate…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="w-[200px]"
-          />
-          <SelectInput
-            aria-label="Filter by role"
-            value={roleFilter}
-            onChange={(event) => setRoleFilter(event.target.value)}
-            className="w-[180px]"
-          >
-            <option value="">All roles</option>
-            {roles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
-          </SelectInput>
-        </div>
-      </div>
-
-      {loading ? (
-        <Skeleton className="h-24" />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          compact
-          icon={<Users className="h-4 w-4" />}
-          title="Nobody here yet"
-          description="Candidates appear as soon as talents apply to a published role."
-        />
-      ) : (
-        <div className="flex flex-col gap-6">
-          {(banded ? groups : ([['all', rows]] as [AttentionBand, CandidateViewRow[]][])).map(
-            ([band, bucket]) => (
-              <section key={band} className="flex flex-col">
-                {banded && (
-                  <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pb-2">
-                    <h3 className="tech-label text-ink">{BAND_LABEL[band]}</h3>
-                    <span className="font-mono text-[12px] text-muted">{bucket.length}</span>
-                    <p className="w-full text-[12px] text-muted sm:w-auto sm:flex-1">
-                      {BAND_DESCRIPTION[band]}
-                    </p>
-                  </header>
-                )}
-                <ul className="flex flex-col divide-y divide-line border-t border-line">
-                  {bucket.map((candidate) => (
-                    <CandidateRow
-                      key={candidate.application_id}
-                      candidate={candidate}
-                      attention={byApplication.get(candidate.application_id)}
-                      languageName={languageName}
-                      onReview={onReview}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ),
-          )}
-        </div>
-      )}
-    </Card>
-  )
-}
-
-
-/**
- * Une ligne de candidat.
- *
- * Extraite pour pouvoir être rendue sous une bande d'attention aussi bien que
- * dans une liste à plat : c'est le même candidat, la même fiche, le même geste
- * de review. Le feed change l'ordre de lecture, jamais l'objet qu'on lit.
- *
- * La structure en deux blocs est là pour le téléphone. En une seule rangée qui
- * passe à la ligne, le nom se retrouvait écrasé entre un statut et un bouton —
- * mesuré à 390 px : « Ma… » pour Marion. Et le point de passage à la ligne
- * dépendait de la présence du tag Self-tape, donc deux candidats voisins ne se
- * lisaient pas pareil. Ici l'identité tient toute la largeur, les commandes
- * viennent dessous, et `sm:contents` efface le groupe au-delà du téléphone pour
- * retrouver exactement la rangée unique du bureau.
- */
-function CandidateRow({
-  candidate,
-  attention,
-  languageName,
-  onReview,
-}: {
-  candidate: CandidateViewRow
-  attention?: IntelligenceFeedRow
-  languageName: (code: string) => string
-  onReview: (candidate: CandidateViewRow) => void
-}) {
-  return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-      <div className="flex min-w-0 items-center gap-3 sm:flex-1">
-        <Avatar src={candidate.avatar_url ?? undefined} name={candidate.name} size="sm" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-bold text-ink">{candidate.name}</span>
-          <span className="block truncate text-[12px] text-muted">
-            {[
-              candidate.role_name,
-              candidate.city,
-              candidate.playing_age_min && candidate.playing_age_max
-                ? `${candidate.playing_age_min}–${candidate.playing_age_max}`
-                : null,
-              candidate.languages.length > 0
-                ? candidate.languages.map(languageName).join(', ')
-                : null,
-              `applied ${relativeTime(candidate.submitted_at ?? candidate.created_at)}`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </span>
-        {candidate.has_self_tape && (
-          <Tag tone="link" className="shrink-0">
-            Self-tape
-          </Tag>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 sm:contents">
-        <span className="hidden shrink-0 items-center gap-2 sm:flex">
-          {candidate.good_count > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-              <span className="h-2 w-2 rounded-full bg-signal-good" />
-              {candidate.good_count}
-            </span>
-          )}
-          {candidate.maybe_count > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-              <span className="h-2 w-2 rounded-full bg-signal-maybe" />
-              {candidate.maybe_count}
-            </span>
-          )}
-          {candidate.no_count > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-              <span className="h-2 w-2 rounded-full bg-signal-no" />
-              {candidate.no_count}
-            </span>
-          )}
-        </span>
-
-        {/* Ce nombre est la synthèse des votes de l'équipe, pas une note de la
-            plateforme. Nu et en gras à côté d'un nom, il se lisait comme un
-            score attribué au comédien — d'où le libellé : il dit d'où il vient,
-            et à qui appartient le jugement. */}
-        <span
-          className="w-12 shrink-0 text-right font-display text-[15px] font-extrabold text-ink"
-          title={`Your team's votes on ${candidate.name}`}
-          aria-label={`Your team's votes on ${candidate.name}: ${candidate.score} out of 100`}
-        >
-          {candidate.score}
-        </span>
-
-        {/* The real status. It only moves in the player or on the Board. */}
-        <Tag tone={APPLICATION_STATUS_TONE[candidate.status]} className="shrink-0">
-          {APPLICATION_STATUS_LABEL[candidate.status]}
-        </Tag>
-
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<Eye className="h-3.5 w-3.5" />}
-          onClick={() => onReview(candidate)}
-        >
-          Review
-        </Button>
-      </div>
-
-      {attention && attention.reasons.length > 0 && (
-        /* « Why this surfaced » : la règle qui a produit la bande, avec ses
-           nombres. Pleine largeur sous la ligne, parce qu'une explication tassée
-           à droite ne se lit pas sur un téléphone — et une explication qu'on ne
-           lit pas ne vaut pas mieux qu'une boîte noire. */
-        <ul className="flex w-full flex-col gap-1 sm:pl-[46px]">
-          {attention.reasons.map((reason) => (
-            <li
-              key={reason.code}
-              className="flex items-start gap-1.5 text-[12px] leading-snug text-muted"
-            >
-              <span aria-hidden className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-muted/50" />
-              {explainReason(reason)}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {attention && attention.readiness !== 'ready' && attention.checks.length > 0 && (
-        /**
-         * Le détail des vérifications, seulement quand il manque quelque chose.
-         *
-         * Replié par défaut : sur un dossier complet, dérouler huit lignes de
-         * « oui » n'apprend rien et noie la décision. Sur un dossier incomplet,
-         * en revanche, la question suivante est immédiate — qu'est-ce qui
-         * manque ? — et la réponse doit être à un clic, pas dans un autre écran.
-         *
-         * `<details>` natif : ça s'ouvre au clavier, ça s'annonce correctement
-         * au lecteur d'écran, et ça ne coûte pas une ligne de JavaScript.
-         */
-        <details className="w-full sm:pl-[46px]">
-          <summary className="inline-flex cursor-pointer items-center gap-1 rounded-btn py-1 text-[12px] font-semibold text-muted hover:text-ink">
-            {READINESS_LABEL[attention.readiness ?? 'thin']} — see what's missing
-          </summary>
-          <ul className="flex flex-col gap-1 pt-1">
-            {attention.checks
-              // Une vérification non applicable n'est pas un manque : le rôle
-              // n'a rien demandé. L'afficher ferait croire à une lacune.
-              .filter((check) => check.ok !== null)
-              .map((check) => (
-                <li
-                  key={check.code}
-                  className="flex items-start gap-1.5 text-[12px] leading-snug text-muted"
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full',
-                      check.ok ? 'bg-signal-good' : 'bg-signal-no',
-                    )}
-                  />
-                  <span className={cn(!check.ok && 'text-ink')}>
-                    {CHECK_LABEL[check.code] ?? check.code}
-                    <span className="sr-only">{check.ok ? ' : yes' : ' : no'}</span>
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </details>
-      )}
-    </li>
   )
 }
 

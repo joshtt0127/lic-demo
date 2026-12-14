@@ -310,6 +310,10 @@ export type RoleInput = {
   /** Le rôle exige une tape : la candidature attend le fichier pour partir. */
   selfTapeRequired?: boolean
   sidesUrl?: string | null
+  /** Actor, presenter, voice, dancer… */
+  talentType?: string | null
+  /** Durée maximale de la self-tape, en secondes. */
+  selftapeMaxSeconds?: number | null
   auditionFlow?: 'open_call' | 'invited' | 'in_house'
   sortOrder?: number
 }
@@ -331,6 +335,8 @@ function rolePayload(input: RoleInput) {
     selftape_instructions: input.selftapeInstructions ?? null,
     self_tape_required: input.selfTapeRequired ?? false,
     sides_url: input.sidesUrl ?? null,
+    ...(input.talentType !== undefined ? { talent_type: input.talentType?.trim() || null } : {}),
+    ...(input.selftapeMaxSeconds !== undefined ? { selftape_max_seconds: input.selftapeMaxSeconds } : {}),
     audition_flow: input.auditionFlow ?? 'open_call',
     ...(input.roleGroup !== undefined ? { role_group: input.roleGroup?.trim() || null } : {}),
     ...(input.sortOrder !== undefined ? { sort_order: input.sortOrder } : {}),

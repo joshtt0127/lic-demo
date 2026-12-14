@@ -126,9 +126,20 @@ export const router = createBrowserRouter([
             })),
           },
           {
+            // New project replaces New casting (CHG‑12) : un formulaire vierge, toujours.
             path: 'casting-calls/new',
+            element: <Navigate to="/studio/projects/new" replace />,
+          },
+          {
+            path: 'projects/new',
             lazy: freshChunk(async () => ({
-              Component: (await import('./studio/NewCastingPage')).NewCastingPage,
+              Component: (await import('./studio/NewProjectPage')).NewProjectPage,
+            })),
+          },
+          {
+            path: 'projects/:projectId/setup',
+            lazy: freshChunk(async () => ({
+              Component: (await import('./studio/NewProjectPage')).NewProjectPage,
             })),
           },
           {

@@ -40,6 +40,7 @@ import { cn } from '@/lib/cn'
 import { languageFlag } from '@/lib/languageFlags'
 import type { RoleInput } from '@/data/repositories/castings'
 import { PosterImage } from '@/components/PosterImage'
+import { ROLE_TYPE_OPTIONS } from '@/features/projects/lifecycle'
 
 /**
  * Create a casting call — the production-side equivalent of the talent
@@ -866,14 +867,13 @@ export function RoleForm({
           value={draft.name}
           onChange={(event) => set('name', event.target.value)}
         />
-        <FormField label="Type" plainLabel>
+        <FormField label="Role type" plainLabel>
           <SegmentedControl
             variant="pills"
             options={[
-              { value: 'lead', label: 'Lead' },
-              { value: 'supporting', label: 'Supporting' },
-              { value: 'small', label: 'Small' },
-              { value: 'contestant', label: 'Contestant' },
+              ...ROLE_TYPE_OPTIONS,
+              // Contestant stays readable on the roles that already have it.
+              ...(draft.roleType === 'contestant' ? [{ value: 'contestant' as const, label: 'Contestant' }] : []),
             ]}
             value={draft.roleType ?? 'supporting'}
             onChange={(value) => value && set('roleType', value as RoleInput['roleType'])}
@@ -888,12 +888,12 @@ export function RoleForm({
         optional
         maxLength={40}
         placeholder="The Parc family, The hospital…"
-        hint="Groups appear as extra tabs on The Wall, next to Lead, Supporting and Small roles."
+        hint="Groups appear as extra tabs on The Wall, next to Lead, Supporting and Day Player."
         value={draft.roleGroup ?? ''}
         onChange={(event) => set('roleGroup', event.target.value)}
       />
 
-      <FormField label="Description" htmlFor="role-description" plainLabel optional>
+      <FormField label="Description" htmlFor="role-description" plainLabel hint="Needed to publish the role.">
         <TextArea
           id="role-description"
           rows={2}
@@ -984,7 +984,40 @@ export function RoleForm({
         </FormField>
       </div>
 
-      <FormField label="Self-tape instructions" htmlFor="role-selftape" plainLabel optional>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          id="role-talent-type"
+          label="Talent type"
+          plainLabel
+          optional
+          fieldSize="lg"
+          placeholder="Actor, presenter, voice, dancer…"
+          value={draft.talentType ?? ''}
+          onChange={(event) => set('talentType', event.target.value)}
+        />
+        <FormField label="Max self-tape length" htmlFor="role-max-length" plainLabel optional>
+          <SelectInput
+            id="role-max-length"
+            fieldSize="lg"
+            value={draft.selftapeMaxSeconds ?? ''}
+            onChange={(event) => set('selftapeMaxSeconds', event.target.value ? Number(event.target.value) : null)}
+          >
+            <option value="">No limit</option>
+            <option value="30">30 seconds</option>
+            <option value="60">1 minute</option>
+            <option value="120">2 minutes</option>
+            <option value="180">3 minutes</option>
+            <option value="300">5 minutes</option>
+          </SelectInput>
+        </FormField>
+      </div>
+
+      <FormField
+        label="Audition instructions"
+        htmlFor="role-selftape"
+        plainLabel
+        hint="What to send: scene, framing, takes. Needed to publish the role."
+      >
         <TextArea
           id="role-selftape"
           rows={2}

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useOutlet } from 'react-router-dom'
 import { motion } from 'framer-motion'
 
 /**
@@ -28,4 +29,17 @@ export function PageTransition({
       {children}
     </motion.div>
   )
+}
+
+/**
+ * The routed page, frozen for the page that leaves. A bare <Outlet /> inside an
+ * exiting <PageTransition> renders the *new* route during the exit, then the
+ * new page mounts a second time: anything typed in that first ~200 ms (a form
+ * opened from a link) was silently wiped. `useOutlet()` captured per key keeps
+ * the leaving page on screen and mounts the new one once.
+ */
+export function FrozenOutlet() {
+  const outlet = useOutlet()
+  const [frozen] = useState(outlet)
+  return frozen
 }

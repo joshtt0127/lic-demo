@@ -217,7 +217,9 @@ export function TextField({
   optional?: boolean
   plainLabel?: boolean
 }) {
-  const id = useId()
+  // Un id passé par l'appelant (pour y faire défiler une erreur) reste relié au label.
+  const generated = useId()
+  const id = props.id ?? generated
   return (
     <FormField
       label={label}
@@ -227,7 +229,7 @@ export function TextField({
       optional={optional}
       plainLabel={plainLabel}
     >
-      <Input id={id} invalid={Boolean(error)} {...props} />
+      <Input {...props} id={id} invalid={Boolean(error)} />
     </FormField>
   )
 }

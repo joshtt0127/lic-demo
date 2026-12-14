@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { DEMO_PASSWORD, localEnv, signInAs } from './env'
+import { openFullReview } from './castingRoom'
 
 /**
  * Self-tapes, end to end and for real.
@@ -165,12 +166,7 @@ test('a talent sends a self-tape, replaces it, and the production plays it', asy
   const production = await productionContext.newPage()
   await signInAs(production, `e2e.tape.prod.${stamp}@letitcast.dev`, 'studio')
 
-  await production.goto(`/studio/casting/${casting!.id}`)
-  await production.getByRole('button', { name: /^Submissions/ }).click()
-  await expect(production.getByText('Tamsin Reel').first()).toBeVisible({ timeout: 20_000 })
-  await expect(production.getByText('Self-tape').first()).toBeVisible()
-
-  await production.getByRole('button', { name: 'Review' }).first().click()
+  await openFullReview(production, casting!.id, 'Tamsin Reel')
   await expect(production.getByRole('heading', { name: /Tamsin Reel/ })).toBeVisible()
   const video = production.locator('video').first()
   await expect(video).toBeVisible({ timeout: 20_000 })

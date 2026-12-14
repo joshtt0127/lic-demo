@@ -173,12 +173,17 @@ test('an unverified organization prepares everything but does not go public', as
   expect(draftError, 'and its castings, as drafts').toBeNull()
   expect(draft?.status).toBe('draft')
 
-  // Mettre en ligne, non.
-  const { error: publishError } = await owner
-    .from('casting_calls')
-    .update({ status: 'published', published_at: new Date().toISOString() })
-    .eq('id', draft!.id)
-  expect(publishError, 'an unverified organization cannot publish publicly').not.toBeNull()
+  // Mettre en ligne, non — tant que la plateforme exige la vérification
+  // (`require_verified_org`, à 'false' depuis la migration 20261004091000 :
+  // publication sans vérification, demande LIC).
+  const { data: mayPublish } = await owner.rpc('org_may_publish', { p_org: org!.id })
+  if (!mayPublish) {
+    const { error: publishError } = await owner
+      .from('casting_calls')
+      .update({ status: 'published', published_at: new Date().toISOString() })
+      .eq('id', draft!.id)
+    expect(publishError, 'an unverified organization cannot publish publicly').not.toBeNull()
+  }
 
   // Une fois vérifiée par LIC, la publication passe.
   await admin
@@ -192,9 +197,15 @@ test('an unverified organization prepares everything but does not go public', as
   expect(nowPublishes, 'once verified, it publishes').toBeNull()
 
   // Et une organisation suspendue ne publie plus.
+  // Un casting par projet : le second vit dans un second projet.
+  const { data: secondProject } = await owner
+    .from('projects')
+    .insert({ org_id: org!.id, created_by: ownerId, title: `Quiet ${stamp} — second` })
+    .select('id')
+    .single()
   const { data: second } = await owner
     .from('casting_calls')
-    .insert({ project_id: project!.id, created_by: ownerId, title: `Quiet ${stamp} — second` })
+    .insert({ project_id: secondProject!.id, created_by: ownerId, title: `Quiet ${stamp} — second` })
     .select('id')
     .single()
   await admin

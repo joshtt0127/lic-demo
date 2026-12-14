@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { DEMO_PASSWORD, localEnv, signInAs } from './env'
+import { openFullReview } from './castingRoom'
 
 /**
  * Le bouton « analyser la tape ».
@@ -135,9 +136,7 @@ test('analysing a tape extracts frames, calls the function, and records the outc
   const studioContext = await browser.newContext()
   const studio = await studioContext.newPage()
   await signInAs(studio, productionEmail, 'studio')
-  await studio.goto(`/studio/casting/${casting!.id}`)
-  await studio.getByRole('button', { name: /^Submissions/ }).click()
-  await studio.getByRole('button', { name: 'Review' }).first().click()
+  await openFullReview(studio, casting!.id, 'Vera Frame')
 
   await expect(studio.getByText('AI read of the tape')).toBeVisible({ timeout: 20_000 })
   await studio.getByLabel('Traits to assess').fill('authority, fragility')

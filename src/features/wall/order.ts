@@ -14,9 +14,9 @@ export type WallRole = WallRoleViewRow
 const TYPE_RANK: Record<RoleTypeDb, number> = { lead: 0, supporting: 1, small: 2, contestant: 3 }
 
 export const CATEGORY_LABEL: Record<RoleTypeDb, string> = {
-  lead: 'Lead Roles',
-  supporting: 'Supporting Roles',
-  small: 'Small Roles',
+  lead: 'Lead',
+  supporting: 'Supporting',
+  small: 'Day Player',
   contestant: 'Contestants',
 }
 
@@ -60,7 +60,8 @@ export function categoryTabs(roles: WallRole[]): CategoryTab[] {
   const tabs: CategoryTab[] = [{ key: 'all', label: 'All Roles', count: roles.length }]
   for (const type of Object.keys(TYPE_RANK) as RoleTypeDb[]) {
     const count = roles.filter((role) => role.role_type === type).length
-    if (count > 0) tabs.push({ key: type, label: CATEGORY_LABEL[type], count })
+    // CHG‑22 : Lead, Supporting et Day Player toujours là, avec leur compteur.
+    if (count > 0 || type !== 'contestant') tabs.push({ key: type, label: CATEGORY_LABEL[type], count })
   }
   const groups = new Map<string, number>()
   for (const role of [...roles].sort(byImportance)) {

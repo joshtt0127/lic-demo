@@ -79,7 +79,7 @@ describe('The Wall — ordre', () => {
     const order = ['Clem', 'Alizée', 'Julien', 'Michel', 'Maman Parc', 'Mélusine']
     expect(moveBy(order, 'Julien', -1)).toEqual(['Clem', 'Julien', 'Alizée', 'Michel', 'Maman Parc', 'Mélusine'])
     expect(moveBy(order, 'Clem', -1)).toEqual(order)
-    // Vue « Small Roles » : Mélusine passe devant Maman Parc.
+    // Vue « Day Player » : Mélusine passe devant Maman Parc.
     expect(moveAmongVisible(order, ['Maman Parc', 'Mélusine'], 'Mélusine', -1)).toEqual([
       'Clem',
       'Alizée',
@@ -96,9 +96,9 @@ describe('The Wall — catégories et progression', () => {
     const tabs = categoryTabs(cast)
     expect(tabs.map((tab) => `${tab.label} ${tab.count}`)).toEqual([
       'All Roles 6',
-      'Lead Roles 2',
-      'Supporting Roles 2',
-      'Small Roles 2',
+      'Lead 2',
+      'Supporting 2',
+      'Day Player 2',
       'La famille Parc 2',
     ])
     expect(cast.filter((r) => inCategory(r, 'group:La famille Parc')).map((r) => r.name)).toEqual([

@@ -1904,6 +1904,8 @@ export type Database = {
           id: string
           invited_by: string | null
           org_id: string
+          project_ids: string[]
+          resent_at: string | null
           role: Database["public"]["Enums"]["org_role"]
           token: string
         }
@@ -1916,6 +1918,8 @@ export type Database = {
           id?: string
           invited_by?: string | null
           org_id: string
+          project_ids?: string[]
+          resent_at?: string | null
           role?: Database["public"]["Enums"]["org_role"]
           token?: string
         }
@@ -1927,6 +1931,8 @@ export type Database = {
           id?: string
           invited_by?: string | null
           org_id?: string
+          project_ids?: string[]
+          resent_at?: string | null
           role?: Database["public"]["Enums"]["org_role"]
           token?: string
         }
@@ -2260,6 +2266,82 @@ export type Database = {
         }
         Relationships: []
       }
+      project_invites: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string | null
+          project_id: string
+          project_role: Database["public"]["Enums"]["project_role"]
+          resent_at: string | null
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          project_id: string
+          project_role?: Database["public"]["Enums"]["project_role"]
+          resent_at?: string | null
+          token?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          project_id?: string
+          project_role?: Database["public"]["Enums"]["project_role"]
+          resent_at?: string | null
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_invites_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_invites_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "v_profile_network"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "project_invites_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_invites_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "v_casting_signals"
+            referencedColumns: ["project_id"]
+          },
+          {
+            foreignKeyName: "project_invites_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "v_project_stats"
+            referencedColumns: ["project_id"]
+          },
+        ]
+      }
       project_members: {
         Row: {
           added_by: string | null
@@ -2356,6 +2438,7 @@ export type Database = {
           permissions: NonNullable<Json>
           poster_url: string | null
           production_type: string | null
+          setup_step: number | null
           shooting_end: string | null
           shooting_location: string | null
           shooting_start: string | null
@@ -2382,6 +2465,7 @@ export type Database = {
           permissions?: NonNullable<Json>
           poster_url?: string | null
           production_type?: string | null
+          setup_step?: number | null
           shooting_end?: string | null
           shooting_location?: string | null
           shooting_start?: string | null
@@ -2407,6 +2491,7 @@ export type Database = {
           permissions?: NonNullable<Json>
           poster_url?: string | null
           production_type?: string | null
+          setup_step?: number | null
           shooting_end?: string | null
           shooting_location?: string | null
           shooting_start?: string | null
@@ -2600,17 +2685,20 @@ export type Database = {
           name: string
           playing_age_max: number | null
           playing_age_min: number | null
+          published_at: string | null
           requirements: string | null
           role_group: string | null
           role_type: Database["public"]["Enums"]["role_type"]
           self_tape_required: boolean
           selftape_instructions: string | null
+          selftape_max_seconds: number | null
           shooting_end: string | null
           shooting_start: string | null
           sides_url: string | null
           skills: string[]
           sort_order: number
           status: Database["public"]["Enums"]["role_status"]
+          talent_type: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -2628,17 +2716,20 @@ export type Database = {
           name: string
           playing_age_max?: number | null
           playing_age_min?: number | null
+          published_at?: string | null
           requirements?: string | null
           role_group?: string | null
           role_type?: Database["public"]["Enums"]["role_type"]
           self_tape_required?: boolean
           selftape_instructions?: string | null
+          selftape_max_seconds?: number | null
           shooting_end?: string | null
           shooting_start?: string | null
           sides_url?: string | null
           skills?: string[]
           sort_order?: number
           status?: Database["public"]["Enums"]["role_status"]
+          talent_type?: string | null
           updated_at?: string
         }
         Update: {
@@ -2655,17 +2746,20 @@ export type Database = {
           name?: string
           playing_age_max?: number | null
           playing_age_min?: number | null
+          published_at?: string | null
           requirements?: string | null
           role_group?: string | null
           role_type?: Database["public"]["Enums"]["role_type"]
           self_tape_required?: boolean
           selftape_instructions?: string | null
+          selftape_max_seconds?: number | null
           shooting_end?: string | null
           shooting_start?: string | null
           sides_url?: string | null
           skills?: string[]
           sort_order?: number
           status?: Database["public"]["Enums"]["role_status"]
+          talent_type?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -4398,7 +4492,16 @@ export type Database = {
       }
     }
     Functions: {
+      accept_invite: { Args: { p_token: string }; Returns: Json }
       accept_organization_invite: { Args: { p_token: string }; Returns: string }
+      add_collaborator: {
+        Args: {
+          p_profile: string
+          p_project: string
+          p_role?: Database["public"]["Enums"]["project_role"]
+        }
+        Returns: undefined
+      }
       admin_set_organization_status: {
         Args: {
           p_org: string
@@ -4444,6 +4547,7 @@ export type Database = {
       }
       can_edit_project: { Args: { p_project: string }; Returns: boolean }
       can_manage_org: { Args: { p_org: string }; Returns: boolean }
+      can_manage_project_team: { Args: { p_project: string }; Returns: boolean }
       can_message: { Args: { p_other: string }; Returns: boolean }
       can_rate_project: { Args: { p_project: string }; Returns: boolean }
       can_read_selftape: {
@@ -4475,6 +4579,7 @@ export type Database = {
         Args: { p_mode: Database["public"]["Enums"]["team_mode"] }
         Returns: Json
       }
+      describe_invite: { Args: { p_token: string }; Returns: Json }
       discovery_signal: {
         Args: { p_casting: string }
         Returns: {
@@ -4488,11 +4593,22 @@ export type Database = {
           talent_id: string
         }[]
       }
+      duplicate_project: {
+        Args: {
+          p_source: string
+          p_title: string
+          p_with_brief?: boolean
+          p_with_poster?: boolean
+          p_with_roles?: boolean
+        }
+        Returns: string
+      }
       email_html: {
         Args: { p_body: string; p_cta: string; p_link: string; p_title: string }
         Returns: string
       }
       email_setting: { Args: { p_name: string }; Returns: string }
+      end_submissions: { Args: { p_project: string }; Returns: undefined }
       export_my_data: { Args: Record<PropertyKey, never>; Returns: Json }
       intelligence_feed: {
         Args: { p_casting: string }
@@ -4523,6 +4639,14 @@ export type Database = {
           step: string
         }[]
       }
+      invite_to_project: {
+        Args: {
+          p_email: string
+          p_project: string
+          p_role?: Database["public"]["Enums"]["project_role"]
+        }
+        Returns: Json
+      }
       is_conversation_creator: {
         Args: { p_conversation: string }
         Returns: boolean
@@ -4543,7 +4667,25 @@ export type Database = {
         Args: { p_org: string; p_profile: string }
         Returns: boolean
       }
+      leave_project: { Args: { p_project: string }; Returns: undefined }
       missing_for_application: { Args: { p_talent: string }; Returns: string[] }
+      move_to_selection: {
+        Args: { p_project: string; p_reason: string }
+        Returns: undefined
+      }
+      my_collaborators: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          avatar_url: string
+          email: string
+          job_title: string
+          last_project: string
+          name: string
+          orgs: string[]
+          profile_id: string
+          projects: number
+        }[]
+      }
       org_created_by_me: { Args: { p_org: string }; Returns: boolean }
       org_is_unclaimed: { Args: { p_org: string }; Returns: boolean }
       org_may_publish: { Args: { p_org: string }; Returns: boolean }
@@ -4556,16 +4698,30 @@ export type Database = {
         Returns: Database["public"]["Enums"]["org_role"]
       }
       platform_setting: { Args: { p_name: string }; Returns: string }
+      profile_name: { Args: { p_profile: string }; Returns: string }
       project_has_public_casting: {
         Args: { p_project: string }
         Returns: boolean
       }
       project_org_id: { Args: { p_project: string }; Returns: string }
       project_permissions: { Args: { p_project: string }; Returns: Json }
+      project_role_label: {
+        Args: { p_role: Database["public"]["Enums"]["project_role"] }
+        Returns: string
+      }
       project_role_of: {
         Args: { p_project: string }
         Returns: Database["public"]["Enums"]["project_role"]
       }
+      publish_missing: {
+        Args: { p_project: string; p_roles: string[] }
+        Returns: string[]
+      }
+      publish_project: {
+        Args: { p_project: string; p_roles: string[] }
+        Returns: undefined
+      }
+      publish_role: { Args: { p_role: string }; Returns: undefined }
       reconcile_email_outbox: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -4585,10 +4741,24 @@ export type Database = {
         Args: { p_application: string; p_kind: string; p_progress?: number }
         Returns: undefined
       }
+      remove_org_member: {
+        Args: { p_org: string; p_profile: string }
+        Returns: undefined
+      }
+      remove_project_member: {
+        Args: { p_profile: string; p_project: string }
+        Returns: undefined
+      }
+      reopen_submissions: {
+        Args: { p_deadline: string; p_project: string }
+        Returns: undefined
+      }
       request_account_deletion: {
         Args: { p_reason?: string }
         Returns: undefined
       }
+      resend_invite: { Args: { p_invite: string }; Returns: undefined }
+      revoke_project_invite: { Args: { p_invite: string }; Returns: undefined }
       role_is_public: { Args: { p_role: string }; Returns: boolean }
       role_org_id: { Args: { p_role: string }; Returns: string }
       role_project_id: { Args: { p_role: string }; Returns: string }
@@ -4611,6 +4781,10 @@ export type Database = {
         Returns: string
       }
       storage_path_is_own: { Args: { p_name: string }; Returns: boolean }
+      sweep_submission_deadlines: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       talent_applied_to_casting: {
         Args: { p_casting: string }
         Returns: boolean
@@ -4709,6 +4883,7 @@ export type Database = {
       project_status:
         | "draft"
         | "casting"
+        | "selection"
         | "callbacks"
         | "pre_production"
         | "cast"
@@ -4906,6 +5081,7 @@ export const Constants = {
       project_status: [
         "draft",
         "casting",
+        "selection",
         "callbacks",
         "pre_production",
         "cast",

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Bell, Clapperboard, Film, Home, MessageCircle, Search, User } from 'lucide-react'
 import { Logo } from '@/components/ui'
-import { PageTransition } from '@/components/PageTransition'
+import { FrozenOutlet, PageTransition } from '@/components/PageTransition'
 import { OfflineBar } from '@/components/OfflineBar'
 import { ScrollMemory } from '@/components/ScrollMemory'
 import { UserMenu } from '@/components/UserMenu'
@@ -167,7 +167,7 @@ export function TalentLayout() {
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+84px)] pt-5 sm:px-6 sm:py-6 sm:pb-6">
         <AnimatePresence mode="wait">
           <PageTransition key={location.pathname}>
-            <Outlet />
+            <FrozenOutlet />
           </PageTransition>
         </AnimatePresence>
       </main>

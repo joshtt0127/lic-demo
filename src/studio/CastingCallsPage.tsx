@@ -11,7 +11,7 @@ import { useStudioOverview } from '@/features/studio/queries'
 import { deadlineLabel } from '@/lib/format'
 import { errorMessage } from '@/lib/supabase'
 import type { CastingStatus } from '@/types/database'
-import { NewCastingButton } from './StudioLayout'
+import { NewProjectButton } from './StudioLayout'
 import { cn } from '@/lib/cn'
 import { PosterImage } from '@/components/PosterImage'
 
@@ -59,7 +59,7 @@ export function CastingCallsPage() {
               : `${overview.data?.castings.length ?? 0} casting call${(overview.data?.castings.length ?? 0) === 1 ? '' : 's'} · ${overview.data?.newSubmissions ?? 0} new submission${(overview.data?.newSubmissions ?? 0) === 1 ? '' : 's'}`}
           </p>
         </div>
-        <NewCastingButton />
+        <NewProjectButton />
       </header>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -105,7 +105,7 @@ export function CastingCallsPage() {
               ? 'A casting call holds your roles. Publish it and talents can apply immediately.'
               : undefined
           }
-          action={(overview.data?.castings.length ?? 0) === 0 ? <NewCastingButton /> : undefined}
+          action={(overview.data?.castings.length ?? 0) === 0 ? <NewProjectButton /> : undefined}
         />
       ) : (
         <ul className="flex flex-col gap-3">

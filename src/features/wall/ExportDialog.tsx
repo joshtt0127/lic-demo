@@ -158,7 +158,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
         setWarning(
           output === 'image'
             ? 'Names will be small at this size.'
-            : `${doc.cards.length} roles do not stay readable in one ${output === 'wallpaper' ? 'wallpaper' : 'slide'}. Export a single category (Lead Roles, Supporting Roles…) instead.`,
+            : `${doc.cards.length} roles do not stay readable in one ${output === 'wallpaper' ? 'wallpaper' : 'slide'}. Export a single category (Lead, Supporting…) instead.`,
         )
       else setWarning(null)
     }, 120)

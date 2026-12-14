@@ -19,7 +19,7 @@ async function placeFromQueue(page: Page, role: string, actor: string) {
   await expect(page.getByText(`${actor} placed on the Wall as ${role}`)).toBeVisible()
   await page.getByRole('button', { name: 'Close' }).last().click()
   await page.getByRole('button', { name: 'Back to The Wall' }).click()
-  await expect(page.locator('h1', { hasText: 'Clem' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'The Wall', level: 1 })).toBeVisible()
 }
 
 async function openWall(page: Page, view: 'Live' | 'My simulation' = 'Live') {
@@ -27,7 +27,7 @@ async function openWall(page: Page, view: 'Live' | 'My simulation' = 'Live') {
   await page.getByRole('link', { name: 'The Wall' }).first().waitFor()
   const card = page.locator('li', { has: page.getByText('Clem', { exact: true }) })
   await card.getByRole('link', { name: 'The Wall' }).click()
-  await expect(page.locator('h1', { hasText: 'Clem' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'The Wall', level: 1 })).toBeVisible()
   if (view !== 'Live') {
     await page.getByRole('radio', { name: view }).click()
     await expect(page.getByRole('note').filter({ hasText: 'Simulation' })).toBeVisible()
@@ -72,7 +72,7 @@ test.describe('The Wall', () => {
     await expect(page.getByRole('article', { name: 'Mélusine, open role' }).getByText('No auditions yet')).toBeVisible()
 
     // Catégories : celles de la production, groupes compris.
-    await page.getByRole('tab', { name: /Small Roles/ }).click()
+    await page.getByRole('tab', { name: /Day Player/ }).click()
     await expect(titles(page)).toHaveText(['Maman Parc', 'La Radiologue', 'Mélusine'])
     await expect(page).toHaveURL(/view=small/)
     await page.getByRole('tab', { name: /La famille Parc/ }).click()

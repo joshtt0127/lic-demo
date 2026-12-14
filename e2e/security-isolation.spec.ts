@@ -349,11 +349,15 @@ test('a member cannot promote themselves inside their own organization', async (
   expect(stillMember?.role).toBe('member')
 
   // Ni décider à la place de la production : le garde de statut tient toujours.
-  const { error: decision } = await member
+  // Depuis les fondations, l'accès est au projet : un membre qui n'y est pas
+  // ne voit même pas la candidature. Refus ou aucune ligne, le statut ne bouge pas.
+  await member.from('applications').update({ status: 'cast' }).eq('id', fixture.applicationId)
+  const { data: unchanged } = await admin
     .from('applications')
-    .update({ status: 'cast' })
+    .select('status')
     .eq('id', fixture.applicationId)
-  expect(decision, 'a member may not decide').not.toBeNull()
+    .single()
+  expect(unchanged?.status, 'a member may not decide').not.toBe('cast')
 
   await member.auth.signOut()
   await cleanUp([memberId, fixture.ownerId, fixture.insiderId], fixture.orgId, fixture.projectId)

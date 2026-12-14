@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { DEMO_PASSWORD, localEnv, signInAs } from './env'
+import { openFullReview } from './castingRoom'
 
 /**
  * A casting is reviewed by a team, not by one person.
@@ -123,9 +124,7 @@ test('a team reviews together, a Reviewer shortlists only, and a Viewer stays re
   }
 
   async function openReview(page: Awaited<ReturnType<typeof signIn>>) {
-    await page.goto(`/studio/casting/${casting!.id}`)
-    await page.getByRole('button', { name: /^Submissions/ }).click()
-    await page.getByRole('button', { name: 'Review' }).first().click()
+    await openFullReview(page, casting!.id, 'Cleo Stone')
     await expect(page.getByRole('heading', { name: /Cleo Stone/ })).toBeVisible({ timeout: 20_000 })
   }
 
@@ -193,7 +192,7 @@ test('a team reviews together, a Reviewer shortlists only, and a Viewer stays re
   expect(reviews!.find((review) => review.reviewer_id === member.id)?.vote).toBe('maybe')
 
   await ownerPage.reload()
-  await ownerPage.getByRole('button', { name: /^Activity/ }).click()
+  await ownerPage.getByRole('link', { name: 'Activity', exact: true }).click()
   await expect(ownerPage.getByText(/Marc Team/).first()).toBeVisible({ timeout: 20_000 })
 
   // ── Cleanup ──

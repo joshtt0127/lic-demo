@@ -17,7 +17,7 @@ import {
 import { formatDateShort, greeting } from '@/lib/format'
 import { errorMessage } from '@/lib/supabase'
 import { cn } from '@/lib/cn'
-import { NewCastingButton } from './StudioLayout'
+import { NewProjectButton } from './StudioLayout'
 import { PosterImage } from '@/components/PosterImage'
 
 /**
@@ -85,7 +85,7 @@ export function StudioHome() {
         </div>
 
         <div className="flex flex-col items-end gap-4">
-          <NewCastingButton />
+          <NewProjectButton />
           <p className="hidden max-w-[190px] text-right font-display text-[13px] italic leading-snug text-muted sm:block">
             “Great stories start with great people.”
           </p>
@@ -143,7 +143,7 @@ export function StudioHome() {
               icon={<Clapperboard className="h-5 w-5" />}
               title="No casting call yet"
               description="Create one and publish its roles — talents see them straight away."
-              action={<NewCastingButton className="h-11 px-5 text-[14px]" />}
+              action={<NewProjectButton className="h-11 px-5 text-[14px]" />}
             />
           ) : (
             <ul className="flex flex-col divide-y divide-line">

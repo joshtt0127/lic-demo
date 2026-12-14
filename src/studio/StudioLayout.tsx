@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence } from 'framer-motion'
 import {
   Bell,
@@ -18,7 +18,7 @@ import {
 import { Logo } from '@/components/ui'
 import { OfflineBar } from '@/components/OfflineBar'
 import { ScrollMemory } from '@/components/ScrollMemory'
-import { PageTransition } from '@/components/PageTransition'
+import { FrozenOutlet, PageTransition } from '@/components/PageTransition'
 import { UserMenu } from '@/components/UserMenu'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useCurrentOrganization } from '@/features/organizations/queries'
@@ -216,7 +216,7 @@ export function StudioLayout() {
         <main className="min-w-0 flex-1 px-4 pb-16 pt-5 sm:px-8 sm:pt-6">
           <AnimatePresence mode="wait">
             <PageTransition key={location.pathname}>
-              <Outlet />
+              <FrozenOutlet />
             </PageTransition>
           </AnimatePresence>
         </main>
@@ -228,25 +228,25 @@ export function StudioLayout() {
 }
 
 /**
- * Shared "New casting" call to action — used by the home and the casting list.
+ * Shared "New project" call to action (CHG‑12) — used by the home and the project list.
  * It disappears for a member who could not create one anyway (the RLS policy
  * would refuse it), rather than leading to a dead end.
  */
-export function NewCastingButton({ className }: { className?: string }) {
+export function NewProjectButton({ className }: { className?: string }) {
   const { profile } = useAuth()
   const { organization } = useCurrentOrganization(profile?.id)
-  if (!can(organization?.role, 'casting:create')) return null
+  if (!can(organization?.role, 'project:create')) return null
 
   return (
     <Link
-      to="/studio/casting-calls/new"
+      to="/studio/projects/new"
       className={cn(
         'inline-flex h-12 items-center justify-center gap-2 rounded-field bg-ink px-6 text-[15px] font-bold text-white transition-all hover:bg-ink/90 active:scale-[0.99]',
         className,
       )}
     >
       <Plus className="h-[18px] w-[18px]" />
-      New casting
+      New project
     </Link>
   )
 }

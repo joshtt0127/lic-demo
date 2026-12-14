@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Calendar, FolderOpen, LayoutGrid, MapPin, Pencil, Plus, Upload } from 'lucide-react'
 import {
   Button,
@@ -25,17 +25,11 @@ import { errorMessage } from '@/lib/supabase'
 import type { ProjectRow, ProjectStatus } from '@/types/database'
 import type { ProjectInput } from '@/data/repositories/castings'
 import { PosterImage } from '@/components/PosterImage'
+import { ProjectStatusBadges } from '@/features/projects/VisibilityBadge'
+import { PROJECT_STATUS_LABEL, setupUrl, type Visibility } from '@/features/projects/lifecycle'
 
 /** The organization's projects — real rows, with their castings and artwork. */
 
-const STATUSES: ProjectStatus[] = [
-  'draft',
-  'casting',
-  'callbacks',
-  'pre_production',
-  'cast',
-  'archived',
-]
 
 const PRODUCTION_TYPES = [
   'Film',
@@ -55,14 +49,16 @@ export function ProjectsPage() {
   const castings = useOrgCastings(organization?.id)
   const mutations = useStudioMutations(organization?.id, profile?.id)
 
-  const [editing, setEditing] = useState<ProjectRow | 'new' | null>(null)
+  const [editing, setEditing] = useState<ProjectRow | null>(null)
+  const navigate = useNavigate()
+  const newProject = () => navigate('/studio/projects/new')
 
   return (
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-[1.7rem] font-extrabold tracking-[-0.02em] text-ink sm:text-[2.1rem]">
-            Projects
+            My Projects
           </h1>
           <p className="mt-1 text-[15px] text-muted">
             {projects.isLoading
@@ -70,7 +66,7 @@ export function ProjectsPage() {
               : `${projects.data?.length ?? 0} project${(projects.data?.length ?? 0) === 1 ? '' : 's'} in ${organization?.name ?? 'your organization'}`}
           </p>
         </div>
-        <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>
+        <Button icon={<Plus className="h-4 w-4" />} onClick={newProject}>
           New project
         </Button>
       </header>
@@ -89,13 +85,21 @@ export function ProjectsPage() {
           icon={<FolderOpen className="h-5 w-5" />}
           title="No project yet"
           description="A project holds your castings, roles and candidates."
-          action={<Button onClick={() => setEditing('new')}>New project</Button>}
+          action={<Button onClick={newProject}>New project</Button>}
         />
       ) : (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           {(projects.data ?? []).map((project) => {
             const own = (castings.data ?? []).filter((casting) => casting.project_id === project.id)
             const roles = own.reduce((total, casting) => total + casting.roles.length, 0)
+            const casting = own[0]
+            const isDraft = project.status === 'draft'
+            // CHG‑3 : un clic sur un projet ouvre The Casting Room.
+            const openUrl = isDraft
+              ? setupUrl(project.id, project.setup_step)
+              : casting
+                ? `/studio/casting/${casting.id}/review`
+                : null
 
             return (
               <li key={project.id}>
@@ -109,31 +113,38 @@ export function ProjectsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <span className="min-w-0">
-                          <span className="block truncate font-display text-[17px] font-bold text-ink">
-                            {project.title}
-                          </span>
+                          {openUrl ? (
+                            <Link
+                              to={openUrl}
+                              className="block truncate font-display text-[17px] font-bold text-ink hover:underline"
+                            >
+                              {project.title}
+                            </Link>
+                          ) : (
+                            <span className="block truncate font-display text-[17px] font-bold text-ink">
+                              {project.title}
+                            </span>
+                          )}
                           <span className="block truncate text-[13px] text-muted">
                             {[project.production_type, project.genre, project.company_name]
                               .filter(Boolean)
                               .join(' · ')}
                           </span>
                         </span>
-                        <button
+                        {!isDraft && <button
                           onClick={() => setEditing(project)}
                           aria-label={`Edit ${project.title}`}
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ink/5 hover:text-ink"
                         >
                           <Pencil className="h-4 w-4" />
-                        </button>
+                        </button>}
                       </div>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <Tag tone={project.status === 'casting' ? 'good' : 'neutral'}>
-                          {project.status.replace('_', ' ')}
-                        </Tag>
-                        <Tag>
-                          {own.length} casting{own.length === 1 ? '' : 's'}
-                        </Tag>
+                        <ProjectStatusBadges
+                          status={project.status}
+                          visibility={casting?.visibility as Visibility | undefined}
+                        />
                         <Tag>
                           {roles} role{roles === 1 ? '' : 's'}
                         </Tag>
@@ -154,7 +165,16 @@ export function ProjectsPage() {
                         )}
                       </div>
 
-                      {roles > 0 && (
+                      {isDraft && (
+                        <Link
+                          to={setupUrl(project.id, project.setup_step)}
+                          className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-ink/90"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden />
+                          Continue setup
+                        </Link>
+                      )}
+                      {!isDraft && roles > 0 && (
                         <Link
                           to={`/studio/projects/${project.id}/wall`}
                           className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-ink/90"
@@ -166,23 +186,6 @@ export function ProjectsPage() {
                     </div>
                   </div>
 
-                  {own.length > 0 && (
-                    <ul className="mt-auto flex flex-col divide-y divide-line border-t border-line">
-                      {own.map((casting) => (
-                        <li key={casting.id}>
-                          <Link
-                            to={`/studio/casting/${casting.id}`}
-                            className="flex items-center justify-between gap-2 px-4 py-2.5 text-[13px] transition-colors hover:bg-paper"
-                          >
-                            <span className="min-w-0 truncate text-ink">{casting.title}</span>
-                            <Tag tone={casting.status === 'published' ? 'good' : 'neutral'}>
-                              {casting.status}
-                            </Tag>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                 </Card>
               </li>
             )
@@ -192,15 +195,11 @@ export function ProjectsPage() {
 
       {editing && (
         <ProjectModal
-          project={editing === 'new' ? null : editing}
+          project={editing}
           pending={mutations.createProject.isPending || mutations.updateProject.isPending}
           onClose={() => setEditing(null)}
           onSave={async (input) => {
-            if (editing === 'new') {
-              await mutations.createProject.mutateAsync(input)
-            } else {
-              await mutations.updateProject.mutateAsync({ id: editing.id, input })
-            }
+            await mutations.updateProject.mutateAsync({ id: editing.id, input })
             setEditing(null)
           }}
         />
@@ -338,9 +337,10 @@ function ProjectModal({
               setForm((current) => ({ ...current, status: event.target.value as ProjectStatus }))
             }
           >
-            {STATUSES.map((status) => (
+            {/* Le statut suit le cycle de vie (Publish, End submissions…) ; seul Archived est manuel. */}
+            {[...new Set<ProjectStatus>([project?.status ?? 'casting', 'archived'])].map((status) => (
               <option key={status} value={status}>
-                {status.replace('_', ' ')}
+                {PROJECT_STATUS_LABEL[status]}
               </option>
             ))}
           </SelectInput>

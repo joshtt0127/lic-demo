@@ -40,10 +40,10 @@ test('a talent can use the app in French, and switch back', async ({ page }) => 
   await page.goto('/talent/auditions')
   await expect(page.getByRole('heading', { name: 'Auditions' })).toBeVisible()
   // Status and self-tape wording come from the dictionary, not the database.
-  await expect(page.getByText('Enregistrer ma self-tape').first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/\d+ en cours · \d+ au total/)).toBeVisible({ timeout: 20_000 })
 
   // Back to English, from inside the app.
   await page.getByRole('radio', { name: 'English' }).first().click()
-  await expect(page.getByText('Record my self-tape').first()).toBeVisible()
+  await expect(page.getByText(/\d+ in progress · \d+ total/)).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 })

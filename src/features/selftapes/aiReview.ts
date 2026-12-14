@@ -51,6 +51,31 @@ export function useAiReview(selfTapeId: string | undefined) {
 }
 
 /**
+ * Une tape enregistrée dans le navigateur (MediaRecorder, WebM) n'écrit pas sa
+ * durée : `duration` vaut Infinity. Chercher très loin force le navigateur à
+ * lire jusqu'au bout et à la calculer ; on revient ensuite au début.
+ */
+export async function readableDuration(video: HTMLVideoElement): Promise<number> {
+  if (Number.isFinite(video.duration) && video.duration > 0) return video.duration
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      video.removeEventListener('durationchange', check)
+      video.removeEventListener('seeked', check)
+      resolve()
+    }
+    const check = () => {
+      if (Number.isFinite(video.duration)) done()
+    }
+    video.addEventListener('durationchange', check)
+    video.addEventListener('seeked', check)
+    setTimeout(done, 10_000)
+    video.currentTime = Number.MAX_SAFE_INTEGER
+  })
+  video.currentTime = 0
+  return Number.isFinite(video.duration) ? video.duration : 0
+}
+
+/**
  * Six images réparties sur la durée de la tape.
  *
  * `crossOrigin = 'anonymous'` est indispensable : sans lui le canvas est
@@ -70,7 +95,7 @@ export async function extractFrames(url: string, count = FRAME_COUNT): Promise<s
     setTimeout(() => reject(new Error('This tape took too long to open')), 20_000)
   })
 
-  const duration = Number.isFinite(video.duration) ? video.duration : 0
+  const duration = await readableDuration(video)
   if (duration <= 0) throw new Error('This tape has no readable duration')
 
   const canvas = document.createElement('canvas')

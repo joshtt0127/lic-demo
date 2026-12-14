@@ -22,6 +22,8 @@ export type AnalyticsEvent =
   | 'media_uploaded'
   | 'organization_created'
   | 'project_created'
+  | 'project_duplicated'
+  | 'role_created'
   | 'casting_created'
   | 'casting_published'
   | 'casting_viewed'
