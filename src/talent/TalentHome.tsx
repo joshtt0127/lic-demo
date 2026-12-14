@@ -1,3 +1,4 @@
+import { TalentStatusTag } from '@/talent/TalentStatusTag'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -11,7 +12,7 @@ import {
   Search,
   Users,
 } from 'lucide-react'
-import { Avatar, Button, Card, FormError, Tag } from '@/components/ui'
+import { Avatar, Button, Card, FormError } from '@/components/ui'
 import { Skeleton } from '@/components/Skeleton'
 import { InstallCard } from '@/components/InstallCard'
 import { EmptyState } from '@/components/EmptyState'
@@ -46,7 +47,6 @@ import {
 } from '@/features/social/posts'
 import type { Post } from '@/data/repositories/posts'
 import { useNotifications } from '@/features/notifications/queries'
-import { APPLICATION_STATUS_TONE } from '@/lib/format'
 import { useT } from '@/lib/i18n'
 import { errorMessage } from '@/lib/supabase'
 import { cn } from '@/lib/cn'
@@ -543,9 +543,7 @@ export function TalentHome() {
                         {application.project?.title ?? 'Project'}
                       </span>
                     </span>
-                    <Tag tone={APPLICATION_STATUS_TONE[application.status]}>
-                      {t(`status.${application.status}`)}
-                    </Tag>
+                    <TalentStatusTag status={application.status} castingStatus={application.casting?.status} projectStatus={application.project?.status} />
                   </li>
                 ))}
               </ul>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, ExternalLink, LayoutGrid, MessageSquare, Minus, Sparkles, ThumbsDown, ThumbsUp, Undo2, X } from 'lucide-react'
 import { Avatar, Spinner, Tag } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -9,6 +9,7 @@ import { useProjectAccess, useProjectTeam } from '@/features/projects/access'
 import { MessageTalentModal } from '@/features/messaging/MessageTalentModal'
 import { AddToPlaylist, useTalentTapes } from '@/features/review/playlists'
 import { tapeUrl, type TalentTape } from '@/data/repositories/playlists'
+import { formatSeconds } from './ReviewCard'
 import { useTalentProfile } from '@/features/talent/queries'
 import { formatDateShort } from '@/lib/format'
 import { RequestCallbackModal } from '@/studio/RequestCallbackModal'
@@ -72,6 +73,8 @@ export function WatchMode({
   wall,
   views,
   focusComments = false,
+  castingItems,
+  onJump,
 }: {
   items: QueueItem[]
   index: number
@@ -97,6 +100,10 @@ export function WatchMode({
   views?: Record<string, number>
   /** Opened from a comment bubble: scroll to the comments. */
   focusComments?: boolean
+  /** CHG‑16 : le menu saute vers n'importe quelle audition du casting. */
+  castingItems?: QueueItem[]
+  /** Une audition hors de la liste en cours : la page rouvre le lecteur dessus. */
+  onJump?: (item: QueueItem) => void
 }) {
   const item = items[index]
   const { profile } = useAuth()
@@ -284,23 +291,31 @@ export function WatchMode({
           <p className="truncate text-[12.5px] text-white/60">
             {[item.role_name, item.city].filter(Boolean).join(' · ')}
           </p>
+          {/* Rules : l'indicateur de vues, sous le nom, total de l'équipe. */}
+          <p className="text-[12px] text-white/55">{viewCount === 0 ? 'Not viewed yet' : `${viewCount} view${viewCount > 1 ? 's' : ''}`}</p>
         </div>
-        <label className="hidden items-center gap-2 sm:flex">
+        <label className="flex items-center gap-2">
           <span className="sr-only">Go to audition</span>
           <select
             aria-label="Go to audition"
-            value={index}
-            onChange={(event) => onIndex(Number(event.target.value))}
-            className="h-9 max-w-[220px] rounded-btn border border-white/15 bg-white/5 px-2 font-mono text-[12.5px] text-white"
+            value={item.application_id}
+            onChange={(event) => {
+              const id = event.target.value
+              const position = items.findIndex((candidate) => candidate.application_id === id)
+              if (position >= 0) return onIndex(position)
+              const target = (castingItems ?? []).find((candidate) => candidate.application_id === id)
+              if (target) onJump?.(target)
+            }}
+            className="h-9 w-24 rounded-btn border border-white/15 bg-white/5 px-2 font-mono text-[12.5px] text-white sm:w-auto sm:max-w-[220px]"
           >
-            {items.map((candidate, position) => (
-              <option key={candidate.application_id} value={position} className="text-ink">
+            {(castingItems && castingItems.length > 0 ? castingItems : items).map((candidate, position) => (
+              <option key={candidate.application_id} value={candidate.application_id} className="text-ink">
                 {position + 1}. {candidate.name} · {candidate.role_name}
               </option>
             ))}
           </select>
-          <span className="font-mono text-[12.5px] text-white/55">
-            {items.length} audition{items.length === 1 ? '' : 's'}
+          <span className="hidden font-mono text-[12.5px] text-white/55 sm:inline">
+            {(castingItems?.length || items.length)} audition{(castingItems?.length || items.length) === 1 ? '' : 's'}
           </span>
         </label>
         <button type="button" onClick={prev} disabled={index === 0} aria-label="Previous audition" className="flex h-10 w-10 items-center justify-center rounded-btn text-white/80 hover:bg-white/10 disabled:opacity-30">
@@ -369,9 +384,6 @@ export function WatchMode({
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2">
               <Tag tone={APPLICATION_STATUS_TONE[currentStatus]}>{APPLICATION_STATUS_LABEL[currentStatus]}</Tag>
-              <span className="text-[12px] text-white/55">
-                {viewCount === 0 ? 'Not viewed yet' : `${viewCount} view${viewCount > 1 ? 's' : ''}`}
-              </span>
             </span>
             <button type="button" onClick={() => onOpenFullReview(item)} className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-white/70 hover:text-white">
               <ExternalLink className="h-3.5 w-3.5" />
@@ -473,6 +485,21 @@ export function WatchMode({
                   </option>
                 ))}
               </select>
+            </section>
+          )}
+
+          {!mayReview && appliedLabels.size > 0 && (
+            <section>
+              <p className="text-label font-semibold uppercase tracking-label text-white/50">Labels</p>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {labels
+                  .filter((label) => appliedLabels.has(label.id))
+                  .map((label) => (
+                    <li key={label.id} className="rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-semibold text-white/85">
+                      {label.name}
+                    </li>
+                  ))}
+              </ul>
             </section>
           )}
 
@@ -603,7 +630,11 @@ export function WatchMode({
                 <kbd className="font-mono">1 2 3</kbd> No · Maybe · Yes ·{' '}
               </>
             )}
-            <kbd className="font-mono">S</kbd> shortlist · <kbd className="font-mono">X</kbd> pass ·{' '}
+            {calls.length > 0 && (
+              <>
+                <kbd className="font-mono">S</kbd> shortlist · <kbd className="font-mono">X</kbd> pass ·{' '}
+              </>
+            )}
             {wall && (
               <>
                 <kbd className="font-mono">W</kbd> place on Wall ·{' '}
@@ -670,23 +701,53 @@ function WallSection({ item, wall }: { item: QueueItem; wall: WallAction }) {
 }
 
 /** Toutes les tapes du talent sur ce casting, datées : un clic change la vidéo. */
+/** CHG‑16 : toutes les tapes datées, en vraies vignettes ; un callback se distingue. */
 function TapeStrip({ tapes, currentId, onPick }: { tapes: TalentTape[]; currentId: string | undefined; onPick: (tape: TalentTape) => void }) {
   return (
     <ul aria-label="All tapes for this casting" className="flex max-w-5xl flex-wrap justify-center gap-2">
-      {tapes.map((tape, position) => (
+      {tapes.map((tape) => (
         <li key={tape.id}>
           <button
             type="button"
             aria-current={tape.id === currentId}
             onClick={() => onPick(tape)}
-            className={`flex flex-col items-start rounded-btn border px-3 py-1.5 text-left text-[12px] ${tape.id === currentId ? 'border-white bg-white/10 text-white' : 'border-white/15 text-white/65 hover:border-white/40'}`}
+            className={`flex w-32 flex-col overflow-hidden rounded-btn border text-left text-[11.5px] ${tape.id === currentId ? 'border-white text-white' : 'border-white/15 text-white/65 hover:border-white/40'}`}
           >
-            <span className="font-semibold">{position === 0 ? 'Audition' : `Take ${position + 1}`} · {tape.roleName}</span>
-            <span className="font-mono text-[11px] opacity-70">{formatDateShort(tape.submittedAt)}</span>
+            <TapeThumb tape={tape} />
+            <span className="flex items-center gap-1 px-2 pt-1 font-semibold">
+              {tape.kind === 'callback' && <span className="rounded-full bg-gold px-1.5 text-[10px] font-bold text-ink">Callback</span>}
+              {tape.kind === 'audition' ? 'Audition' : tape.kind === 'take' ? 'New take' : null}
+            </span>
+            <span className="truncate px-2 pb-1.5 font-mono text-[10.5px] opacity-70">
+              {tape.roleName} · {formatDateShort(tape.submittedAt)}
+            </span>
           </button>
         </li>
       ))}
     </ul>
+  )
+}
+
+function TapeThumb({ tape }: { tape: TalentTape }) {
+  const url = useQuery({ queryKey: ['tape-url', tape.id], queryFn: () => tapeUrl(tape), staleTime: 30 * 60_000 })
+  return (
+    <span className="relative block aspect-video w-full bg-white/5">
+      {url.data && (
+        <video
+          src={`${url.data}#t=0.5`}
+          preload="metadata"
+          muted
+          playsInline
+          disablePictureInPicture
+          controlsList="nodownload"
+          onContextMenu={(event) => event.preventDefault()}
+          className="h-full w-full object-cover"
+        />
+      )}
+      {tape.durationSeconds != null && (
+        <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 font-mono text-[10px] text-white">{formatSeconds(tape.durationSeconds)}</span>
+      )}
+    </span>
   )
 }
 

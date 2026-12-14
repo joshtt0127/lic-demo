@@ -23,6 +23,7 @@ export type AnalyticsEvent =
   | 'profile_completed'
   | 'media_uploaded'
   | 'profile_photo_set'
+  | 'added_to_playlist'
   | 'organization_created'
   | 'project_created'
   | 'project_duplicated'

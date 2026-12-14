@@ -114,6 +114,8 @@ export type RoleCardProps = {
   isLast: boolean
   dropHint: 'before' | 'after' | null
   presentation?: boolean
+  /** Viewers (Rules) : la carte se lit, sans « Choose talent ». */
+  canChoose?: boolean
   onChoose: () => void
   onOpenAudition: () => void
   onOpenMenu: (anchor: HTMLElement) => void
@@ -127,7 +129,6 @@ export type RoleCardProps = {
 export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard(
   {
     role,
-    position,
     still,
     showStats,
     simulation,
@@ -138,6 +139,7 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
     dropHint,
     presentation,
     onChoose,
+    canChoose = true,
     onOpenAudition,
     onOpenMenu,
     onMove,
@@ -221,6 +223,7 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
             showStats={showStats}
             disabled={arranging}
             presentation={presentation}
+            canChoose={canChoose}
             onChoose={onChoose}
             onCounter={onCounter}
           />
@@ -271,7 +274,6 @@ export const RoleCard = forwardRef<HTMLElement, RoleCardProps>(function RoleCard
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <span className="font-mono text-[11px] text-muted">{String(position).padStart(2, '0')}</span>
           <button
             type="button"
             onClick={() => onMove(1)}
@@ -292,6 +294,7 @@ function EmptySlot({
   showStats,
   disabled,
   presentation,
+  canChoose,
   onChoose,
   onCounter,
 }: {
@@ -299,6 +302,7 @@ function EmptySlot({
   showStats: boolean
   disabled: boolean
   presentation?: boolean
+  canChoose: boolean
   onChoose: () => void
   onCounter: (status: CounterStatus) => void
 }) {
@@ -316,6 +320,7 @@ function EmptySlot({
         <>
           {none && <Clapperboard className="h-5 w-5 text-muted/60" aria-hidden />}
           {none && <p className="text-[13px] font-semibold text-ink">No auditions yet</p>}
+          {canChoose && (
           <button
             type="button"
             onClick={onChoose}
@@ -329,6 +334,7 @@ function EmptySlot({
           >
             {none ? 'Open the casting' : 'Choose talent'}
           </button>
+          )}
           {showStats && !none && <Counters role={role} onCounter={onCounter} disabled={disabled} />}
         </>
       )}

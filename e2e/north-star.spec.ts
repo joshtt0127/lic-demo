@@ -122,7 +122,7 @@ test('a casting reaches a talent, and their application reaches the production b
   await talent.getByRole('button', { name: /Apply for this role/ }).click()
   await talent.getByPlaceholder(/anything they should know/i).fill('Tape shot in Marseille.')
   await talent.getByRole('button', { name: /Submit application/ }).click()
-  await expect(talent.getByText('Submitted').first()).toBeVisible({ timeout: 20_000 })
+  await expect(talent.getByText('Application sent').first()).toBeVisible({ timeout: 20_000 })
 
   // ── 3. Production: the same application, and a decision ──
   // On attend que la candidature soit réellement en base avant de recharger

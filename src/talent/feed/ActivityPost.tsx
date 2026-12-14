@@ -1,8 +1,9 @@
+import { TalentStatusTag } from '@/talent/TalentStatusTag'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Send, Sparkles, XCircle } from 'lucide-react'
-import { Card, Tag } from '@/components/ui'
+import { Card } from '@/components/ui'
 import type { MyApplication } from '@/features/applications/queries'
-import { APPLICATION_STATUS_TONE, relativeTime } from '@/lib/format'
+import { relativeTime } from '@/lib/format'
 import { asset } from '@/lib/asset'
 import { useT } from '@/lib/i18n'
 import { PosterImage } from '@/components/PosterImage'
@@ -66,9 +67,7 @@ export function ActivityPost({
             {application.hasSelfTape ? ` · ${t('activity.tapeSent')}` : ''}
           </span>
         </span>
-        <Tag tone={APPLICATION_STATUS_TONE[application.status]}>
-          {t(`status.${application.status}`)}
-        </Tag>
+        <TalentStatusTag status={application.status} castingStatus={application.casting?.status} projectStatus={application.project?.status} />
       </Link>
     </Card>
   )

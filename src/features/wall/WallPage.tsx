@@ -89,7 +89,8 @@ export function WallPage() {
 
   // Arrange: Project Admin or Decider. Confirm casting: a Decider allowed to cast.
   const canArrange = canEditProject(access)
-  const canDecide = mayDecide(access, 'cast')
+  // « Confirm casting » : un Decider (Rules), jamais un Reviewer même si la matrice changeait.
+  const canDecide = mayDecide(access, 'cast') && Boolean(access?.isAdmin || access?.role === 'decider')
   const [sharing, setSharing] = useState(false)
   const [scenarioName, setScenarioName] = useState('')
 
@@ -356,6 +357,8 @@ export function WallPage() {
         const contacts = await listTalentContacts(placed.map((role) => role.talent_id as string))
         const cell = (value: string) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)
         const lines = [
+          // CHG‑13 : hors Live, le fichier lui-même porte « Simulation ».
+          ...(board.kind === 'live' ? [] : [[`Simulation · ${simulationLabel}`], []]),
           ['Role', 'Type', 'Talent', 'Status', 'Contact'],
           ...ordered.map((role) => [
             role.name,
@@ -455,6 +458,7 @@ export function WallPage() {
           isFirst={index === 0}
           isLast={index === visible.length - 1}
           dropHint={dropTarget?.id === role.role_id ? dropTarget.side : null}
+          canChoose={canEdit}
           onChoose={() => chooseActor(role)}
           onOpenAudition={() =>
             role.application_id &&

@@ -138,7 +138,7 @@ test('a casting goes from draft to cast, and the talent sees the truth at each s
   await post.getByRole('button', { name: 'Apply' }).click()
   await talent.getByPlaceholder(/anything they should know/i).fill('Local to Brest.')
   await talent.getByRole('button', { name: /Submit application/ }).click()
-  await expect(post.getByText('Submitted').first()).toBeVisible({ timeout: 20_000 })
+  await expect(post.getByText('Application sent').first()).toBeVisible({ timeout: 20_000 })
 
   // ── 3. Shortlist → callback → cast, on the Board of The Casting Room ──
   await production.goto(`/studio/casting/${castingId.id}/review`)

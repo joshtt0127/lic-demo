@@ -179,6 +179,7 @@ function BoardCard({
         onDragStart()
       }}
       onDragEnd={onDragEnd}
+      id={`audition-${item.application_id}`}
       className={cn('rounded-[14px] border border-line bg-card p-2.5 shadow-card', draggable && 'cursor-grab active:cursor-grabbing')}
     >
       <div className="flex items-start gap-2">

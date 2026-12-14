@@ -138,9 +138,12 @@ export function CastingRoomPage() {
   const all = useMemo(() => buildQueue(candidates.data ?? [], feed.data), [candidates.data, feed.data])
   const allIds = useMemo(() => all.map((item) => item.application_id), [all])
   const teamRatings = useTeamRatings(allIds)
-  const orgLabels = useOrgLabels(organization?.id)
+  // Les labels sont ceux de l'organisation du projet : un Guest d'une autre
+  // organisation lit et pose les mêmes que l'équipe (Rules, « Labels »).
+  const labelsOrgId = casting.data?.project?.org_id ?? organization?.id
+  const orgLabels = useOrgLabels(labelsOrgId)
   const applied = useApplicationLabels(allIds)
-  const labelMutations = useLabelMutations(organization?.id, profile?.id)
+  const labelMutations = useLabelMutations(labelsOrgId, profile?.id)
   const assignments = useAssignments(allIds)
   const assign = useAssign(profile?.id)
 
@@ -374,6 +377,64 @@ export function CastingRoomPage() {
       URL.revokeObjectURL(link.href)
     } catch (exportError) {
       setError(errorMessage(exportError, 'The list could not be exported'))
+    }
+  }
+
+  async function addSelectedToPlaylist(value: string) {
+    if (!value) return
+    setError(null)
+    const ids = selectedItems.map((item) => item.application_id)
+    try {
+      let playlistId = value
+      let name = (playlists.data ?? []).find((playlist) => playlist.id === value)?.name ?? ''
+      if (value === 'new:') {
+        const asked = window.prompt('Name of the new playlist')?.trim()
+        if (!asked) return
+        const created = await playlistMutations.create.mutateAsync(asked)
+        playlistId = created.id
+        name = asked
+      }
+      await playlistMutations.addMany.mutateAsync({ playlistId, applicationIds: ids })
+      toast(`${ids.length} added to “${name}”`)
+    } catch (playlistError) {
+      setError(errorMessage(playlistError, 'Could not add to the playlist'))
+    }
+  }
+
+  /** Print (Rules) : la liste affichée, avec les contacts de chaque talent. */
+  async function printList(items: QueueItem[]) {
+    setError(null)
+    try {
+      const contacts = await listTalentContacts([...new Set(items.map((item) => item.talent_id))])
+      const escape = (value: string) => value.replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char] as string)
+      const rows = items
+        .map(
+          (item) =>
+            `<tr><td>${escape(item.role_name)}</td><td><strong>${escape(item.name)}</strong></td><td>${escape(APPLICATION_STATUS_LABEL[item.status])}</td><td>${escape(contacts[item.talent_id] ?? '')}</td></tr>`,
+        )
+        .join('')
+      const frame = document.createElement('iframe')
+      frame.style.position = 'fixed'
+      frame.style.width = '0'
+      frame.style.height = '0'
+      frame.style.border = '0'
+      document.body.appendChild(frame)
+      const doc = frame.contentDocument
+      if (!doc) throw new Error('Print is not available in this browser')
+      doc.open()
+      doc.write(`<!DOCTYPE html><html><head><title>${escape(`The Casting Room — ${projectTitle}`)}</title><style>
+        body{font:12px/1.4 Inter,system-ui,sans-serif;color:#15140F;margin:24px}
+        h1{font-size:18px;margin:0 0 4px} p{color:#6E6A60;margin:0 0 16px}
+        table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ECEAE4;vertical-align:top}
+        th{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#6E6A60}
+      </style></head><body><h1>${escape(`The Casting Room — ${projectTitle}`)}</h1><p>${escape(resultSentence(ordered.length, inRole.length, focusRole?.name, filtering, describedFilters))}</p>
+      <table><thead><tr><th>Role</th><th>Talent</th><th>Status</th><th>Contact</th></tr></thead><tbody>${rows}</tbody></table></body></html>`)
+      doc.close()
+      frame.contentWindow?.focus()
+      frame.contentWindow?.print()
+      setTimeout(() => frame.remove(), 60_000)
+    } catch (printError) {
+      setError(errorMessage(printError, 'The list could not be printed'))
     }
   }
 
@@ -738,7 +799,7 @@ export function CastingRoomPage() {
               <Download className="h-3.5 w-3.5" /> Export list (CSV)
             </button>
             <span aria-hidden>·</span>
-            <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 font-semibold hover:text-ink">
+            <button type="button" onClick={() => void printList(ordered)} className="inline-flex items-center gap-1.5 font-semibold hover:text-ink">
               <Printer className="h-3.5 w-3.5" /> Print
             </button>
           </div>
@@ -772,7 +833,7 @@ export function CastingRoomPage() {
         </div>
       )}
 
-      {/* Bulk: Assign to, Label, Export. No bulk action changes a status. */}
+      {/* Bulk (Rules) : Add to playlist, Assign to, Export. None changes the status. */}
       {selected.size > 0 && (
         <div className="fixed inset-x-3 bottom-4 z-40 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-card bg-ink px-4 py-3 text-white shadow-panel sm:inset-x-6">
           <span className="text-[14px] font-bold">{selected.size} selected</span>
@@ -804,34 +865,21 @@ export function CastingRoomPage() {
               <option value="none" className="text-ink">Unassign</option>
             </select>
           )}
-          {mayRate && (
-            <select
-              aria-label="Label the selected auditions"
-              value=""
-              disabled={labelMutations.set.isPending || labelMutations.create.isPending}
-              onChange={(event) => {
-                const value = event.target.value
-                if (!value) return
-                const ids = selectedItems.map((item) => item.application_id)
-                if (value.startsWith('new:')) {
-                  const name = window.prompt('Name of the new label')
-                  if (name?.trim()) void createAndSet(ids, name, 'neutral').then((label) => label && toast(`“${label.name}” added to ${ids.length}`))
-                  return
-                }
-                const label = labelsById.get(value)
-                if (label) void setLabel(ids, label, true).then(() => toast(`“${label.name}” added to ${ids.length}`))
-              }}
-              className="h-9 rounded-btn border border-white/20 bg-transparent px-2.5 text-[13px] font-semibold text-white"
-            >
-              <option value="" className="text-ink">Label…</option>
-              {(orgLabels.data ?? []).map((label) => (
-                <option key={label.id} value={label.id} className="text-ink">
-                  {label.name}
-                </option>
-              ))}
-              <option value="new:" className="text-ink">+ New label…</option>
-            </select>
-          )}
+          <select
+            aria-label="Add the selected auditions to a playlist"
+            value=""
+            disabled={playlistMutations.addMany.isPending || playlistMutations.create.isPending}
+            onChange={(event) => void addSelectedToPlaylist(event.target.value)}
+            className="h-9 rounded-btn border border-white/20 bg-transparent px-2.5 text-[13px] font-semibold text-white"
+          >
+            <option value="" className="text-ink">Add to playlist…</option>
+            {(playlists.data ?? []).map((playlist) => (
+              <option key={playlist.id} value={playlist.id} className="text-ink">
+                {playlist.name}
+              </option>
+            ))}
+            <option value="new:" className="text-ink">+ Create new</option>
+          </select>
           <Button size="sm" variant="secondary" icon={<Download className="h-3.5 w-3.5" />} onClick={() => void exportCsv(selectedItems)}>
             Export
           </Button>
@@ -892,6 +940,9 @@ export function CastingRoomPage() {
           onClose={() => {
             const last = watching.items[watching.index]
             if (last) setCursor(last.application_id)
+            // CHG‑9 : si le player a avancé jusqu'à une autre page, on y retourne.
+            const at = last ? ordered.indexOf(last) : -1
+            if (at >= 0 && view !== 'board') setPage(Math.floor(at / pageSize))
             setWatching(null)
             // Closing the player returns to the exact spot.
             if (last) requestAnimationFrame(() => document.getElementById(`audition-${last.application_id}`)?.scrollIntoView({ block: 'center' }))
@@ -913,6 +964,8 @@ export function CastingRoomPage() {
           wall={wall}
           views={views.data}
           focusComments={watching.comments}
+          castingItems={all}
+          onJump={(target) => setWatching({ items: all, index: all.indexOf(target) })}
         />
       )}
 

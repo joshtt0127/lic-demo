@@ -1,3 +1,4 @@
+import { track } from '@/lib/analytics'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ListPlus, Plus } from 'lucide-react'
@@ -31,11 +32,20 @@ export function usePlaylistMutations(projectId: string | undefined) {
       mutationFn: ({ playlist, applicationId }: { playlist: Playlist; applicationId: string }) =>
         playlist.applicationIds.includes(applicationId)
           ? removeFromPlaylist(playlist.id, applicationId)
-          : addToPlaylist(playlist.id, applicationId),
+          : addToPlaylist(playlist.id, applicationId).then(() => track('added_to_playlist', { count: 1 })),
       onSuccess: refresh,
     }),
     add: useMutation({
-      mutationFn: ({ playlistId, applicationId }: { playlistId: string; applicationId: string }) => addToPlaylist(playlistId, applicationId),
+      mutationFn: ({ playlistId, applicationId }: { playlistId: string; applicationId: string }) =>
+        addToPlaylist(playlistId, applicationId).then(() => track('added_to_playlist', { count: 1 })),
+      onSuccess: refresh,
+    }),
+    /** Action groupée de la List (Rules) : un seul événement pour tout le lot. */
+    addMany: useMutation({
+      mutationFn: async ({ playlistId, applicationIds }: { playlistId: string; applicationIds: string[] }) => {
+        for (const applicationId of applicationIds) await addToPlaylist(playlistId, applicationId)
+        track('added_to_playlist', { count: applicationIds.length, bulk: true })
+      },
       onSuccess: refresh,
     }),
   }

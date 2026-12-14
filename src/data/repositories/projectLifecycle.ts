@@ -1,3 +1,4 @@
+import type { PermissionsMatrix } from '@/lib/access'
 import { supabase } from '@/lib/supabase'
 import type { CastingCallRow, ProjectRoleDb, ProjectRow, RoleRow, TeamModeDb } from '@/types/database'
 
@@ -50,6 +51,15 @@ export async function saveProjectSettings(
       ...(settings.setupStep !== undefined ? { setup_step: settings.setupStep } : {}),
     })
     .eq('id', projectId)
+  if (error) throw error
+}
+
+/**
+ * La matrice de permissions du projet (CHG‑8) : chaque case se change par un
+ * Decider ou un Project Admin (RLS projects_update = can_edit_project).
+ */
+export async function savePermissions(projectId: string, permissions: PermissionsMatrix): Promise<void> {
+  const { error } = await supabase.from('projects').update({ permissions }).eq('id', projectId)
   if (error) throw error
 }
 

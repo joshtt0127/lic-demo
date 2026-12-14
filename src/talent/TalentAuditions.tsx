@@ -34,6 +34,9 @@ import { PosterImage } from '@/components/PosterImage'
  * Auditions = your applications. The very rows the production reads in its
  * casting console — same id, same status, same timestamps.
  */
+/** Le stepper parle la langue du talent (CHG‑6), pas celle de la production. */
+const TALENT_STEP_KEY: Record<string, string> = { submitted: 'submitted', under_review: 'inProgress', viewed: 'inProgress' }
+
 export function TalentAuditions() {
   const t = useT()
   const { profile } = useAuth()
@@ -119,7 +122,7 @@ function AuditionCard({
   const callbacks = useCallbacks(application.id)
 
   // Le comédien ne lit pas le statut interne : voir `talentFacingStatus`.
-  const talentStatus = talentFacingStatus(application.status, application.casting?.status)
+  const talentStatus = talentFacingStatus(application.status, application.casting?.status, application.project?.status)
   const currentIndex = statusStepIndex(application.status)
   const terminal = ['withdrawn', 'not_selected'].includes(application.status)
   const stage = application.role ? ROLE_STAGE_KEY[application.role.status] : null
@@ -209,7 +212,7 @@ function AuditionCard({
                   )}
                 >
                   {done && <Check className="h-3 w-3" />}
-                  {t(`status.${step}`)}
+                  {t(`talentStatus.${TALENT_STEP_KEY[step] ?? step}`)}
                 </span>
                 {index < APPLICATION_STEPS.length - 1 && (
                   <span className={cn('h-px w-3', done ? 'bg-signal-good/50' : 'bg-line')} />

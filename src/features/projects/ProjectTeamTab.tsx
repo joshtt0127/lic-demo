@@ -10,6 +10,7 @@ import { useToast } from '@/components/Toast'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useOrgMembers } from '@/features/organizations/queries'
 import { useProjectAccess, useProjectTeam } from './access'
+import { TeamModePanel } from './TeamModePanel'
 import {
   addCollaborator,
   inviteToProject,
@@ -21,10 +22,10 @@ import {
   revokeProjectInvite,
   setProjectRole,
 } from '@/data/repositories/teamAccess'
-import { PROJECT_ROLE_LABEL, TEAM_MODE_LABEL } from '@/lib/access'
+import { PROJECT_ROLE_LABEL } from '@/lib/access'
 import { formatDate } from '@/lib/format'
 import { errorMessage } from '@/lib/supabase'
-import type { ProjectRoleDb, TeamModeDb } from '@/types/database'
+import type { ProjectRoleDb } from '@/types/database'
 
 const ROLES: ProjectRoleDb[] = ['decider', 'reviewer', 'viewer']
 
@@ -33,7 +34,7 @@ const ROLES: ProjectRoleDb[] = ['decider', 'reviewer', 'viewer']
  * les invitations « Pending » (Resend), « Invite to team » (S‑22), retirer un
  * Guest, « Leave project ».
  */
-export function ProjectTeamTab({ projectId, orgId, teamMode }: { projectId: string; orgId: string | undefined; teamMode?: TeamModeDb }) {
+export function ProjectTeamTab({ projectId, orgId }: { projectId: string; orgId: string | undefined }) {
   const toast = useToast()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -84,7 +85,6 @@ export function ProjectTeamTab({ projectId, orgId, teamMode }: { projectId: stri
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-[19px] font-bold text-ink">Project team</h2>
-          {teamMode && <p className="text-[13px] text-muted">{TEAM_MODE_LABEL[teamMode]} mode</p>}
         </div>
         {mayManage && (
           <Button size="sm" icon={<UserPlus className="h-3.5 w-3.5" />} onClick={() => setInviting(true)}>
@@ -92,6 +92,8 @@ export function ProjectTeamTab({ projectId, orgId, teamMode }: { projectId: stri
           </Button>
         )}
       </div>
+
+      <TeamModePanel projectId={projectId} />
 
       {error && <FormError>{error}</FormError>}
 

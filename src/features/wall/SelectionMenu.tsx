@@ -235,7 +235,7 @@ export function SelectionMenu({
           </p>
         )}
 
-        {!live && (
+        {simulating && (
         <section className="px-4 pb-2 pt-4" aria-label="Alternative candidates">
           <div className="flex items-baseline justify-between">
             <h4 className="tech-label">Alternatives</h4>

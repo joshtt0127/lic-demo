@@ -1,3 +1,4 @@
+import { TalentStatusTag } from '@/talent/TalentStatusTag'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -18,7 +19,7 @@ import { useToast } from '@/components/Toast'
 import type { CastingCallWithContext } from '@/features/castings/queries'
 import type { MyApplication } from '@/features/applications/queries'
 import { applyGate, ROLE_STAGE_KEY, ROLE_STATUS_TONE } from '@/features/castings/lifecycle'
-import { APPLICATION_STATUS_TONE, deadlineLabel, isClosingSoon, relativeTime } from '@/lib/format'
+import { deadlineLabel, isClosingSoon, relativeTime } from '@/lib/format'
 import { asset } from '@/lib/asset'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
@@ -247,9 +248,7 @@ export function CastingPost({
                 </div>
 
                 {application ? (
-                  <Tag tone={APPLICATION_STATUS_TONE[application.status]}>
-                    {t(`status.${application.status}`)}
-                  </Tag>
+                  <TalentStatusTag status={application.status} />
                 ) : !gate.canApply ? (
                   <Tag tone={ROLE_STATUS_TONE[role.status]} className="shrink-0">
                     {gate.reason ? t(gate.reason) : ''}

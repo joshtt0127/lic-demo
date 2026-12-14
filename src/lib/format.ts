@@ -1,5 +1,5 @@
 import { currentLocale, type Translate } from '@/lib/i18n'
-import type { ApplicationStatus, CastingStatus, RoleTypeDb } from '@/types/database'
+import type { ApplicationStatus, CastingStatus, ProjectStatus, RoleTypeDb } from '@/types/database'
 
 /**
  * Display formatting.
@@ -180,16 +180,15 @@ const SETTLED: ApplicationStatus[] = ['cast', 'not_selected', 'withdrawn']
 export function talentFacingStatus(
   status: ApplicationStatus,
   castingStatus?: CastingStatus | null,
+  projectStatus?: ProjectStatus | null,
 ): TalentFacingStatus {
-  if (status === 'not_selected' && (!castingStatus || castingStatus === 'published')) {
+  const ended = castingStatus === 'archived' || projectStatus === 'cast' || projectStatus === 'archived'
+  // Selection (candidatures fermées, l'équipe décide) ne révèle aucun « pass » :
+  // le talent l'apprend quand le projet se termine (Completed ou Archived).
+  if (status === 'not_selected' && !ended) {
     return 'inProgress'
   }
-  if (
-    castingStatus &&
-    castingStatus !== 'published' &&
-    castingStatus !== 'draft' &&
-    !SETTLED.includes(status)
-  ) {
+  if ((castingStatus === 'archived' || projectStatus === 'archived') && !SETTLED.includes(status)) {
     return 'castingCancelled'
   }
   return TALENT_FACING[status]

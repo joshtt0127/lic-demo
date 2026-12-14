@@ -147,7 +147,7 @@ test('a published casting appears in the feed as a post, and applying works from
   await page.getByRole('button', { name: 'Done' }).click()
 
   // The post now carries the status, and the feed shows the activity.
-  await expect(post.getByText('Submitted').first()).toBeVisible({ timeout: 20_000 })
+  await expect(post.getByText('Application sent').first()).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('You applied').first()).toBeVisible()
 
   const { data: applications } = await admin
@@ -166,7 +166,7 @@ test('a published casting appears in the feed as a post, and applying works from
   // qu'emprunte un comédien pour retrouver ce à quoi il a postulé.
   await page.reload()
   await page.getByRole('radio', { name: 'Applied' }).click()
-  await expect(page.locator('li', { hasText: projectTitle }).first().getByText('Submitted').first())
+  await expect(page.locator('li', { hasText: projectTitle }).first().getByText('Application sent').first())
     .toBeVisible({ timeout: 20_000 })
 
   // ── Cleanup (the casting cascades from the project) ──

@@ -68,7 +68,7 @@ export type MyApplication = ApplicationRow & {
     'id' | 'name' | 'role_type' | 'status' | 'selftape_instructions' | 'casting_call_id'
   > | null
   casting: Pick<CastingCallRow, 'id' | 'title' | 'deadline_at' | 'location' | 'status'> | null
-  project: Pick<ProjectRow, 'id' | 'title' | 'poster_url' | 'production_type'> | null
+  project: Pick<ProjectRow, 'id' | 'title' | 'poster_url' | 'production_type' | 'status'> | null
   hasSelfTape: boolean
 }
 
@@ -81,7 +81,7 @@ export async function listMyApplications(talentId: string): Promise<MyApplicatio
         id, name, role_type, status, selftape_instructions, casting_call_id,
         casting_calls (
           id, title, deadline_at, location, status,
-          projects ( id, title, poster_url, production_type )
+          projects ( id, title, poster_url, production_type, status )
         )
       ),
       self_tapes ( id )

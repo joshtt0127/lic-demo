@@ -1,3 +1,4 @@
+import { TalentStatusTag } from '@/talent/TalentStatusTag'
 import { withFlag } from '@/lib/languageFlags'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -41,7 +42,6 @@ import { SidesViewer } from '@/features/sides/SidesViewer'
 import { isPdfSides, sidesDownloadUrl } from '@/features/sides/sides'
 import { useLanguagesCatalog } from '@/features/talent/queries'
 import {
-  APPLICATION_STATUS_TONE,
   deadlineLabel,
   formatDate,
   isClosingSoon,
@@ -327,9 +327,7 @@ export function TalentCastingDetail({ readOnly }: { readOnly?: boolean } = {}) {
                     action={
                       !isTalent ? null : application ? (
                         <div className="flex items-center justify-between gap-3 rounded-field bg-paper px-4 py-3">
-                          <Tag tone={APPLICATION_STATUS_TONE[application.status]}>
-                            {t(`status.${application.status}`)}
-                          </Tag>
+                          <TalentStatusTag status={application.status} />
                           <Link
                             to="/talent/auditions"
                             className="text-[13px] font-semibold text-link hover:underline"
