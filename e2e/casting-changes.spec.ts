@@ -95,10 +95,10 @@ test('changing what matters reaches the applicants; the project end settles them
     .single()
   const { data: role } = await admin
     .from('roles')
-    .insert({ casting_call_id: casting!.id, name: `Rider ${stamp}` })
+    .insert({ casting_call_id: casting!.id, name: `Rider ${stamp}`, published_at: new Date().toISOString() })
     .select('id')
     .single()
-  const { data: application } = await admin
+  const { data: application, error: applicationError } = await admin
     .from('applications')
     .insert({
       role_id: role!.id,
@@ -108,6 +108,7 @@ test('changing what matters reaches the applicants; the project end settles them
     })
     .select('id')
     .single()
+  expect(applicationError).toBeNull()
 
   const owner = await signedIn(ownerEmail)
   const countNotifications = async () =>
@@ -156,10 +157,10 @@ test('changing what matters reaches the applicants; the project end settles them
     .poll(async () => {
       const { data } = await admin
         .from('notifications')
-        .select('title')
+        .select('body')
         .eq('recipient_id', talentId)
         .eq('type', 'casting_updated')
-      return (data ?? []).some((row) => row.title.includes('self-tape'))
+      return (data ?? []).some((row) => (row.body ?? '').includes('what they want to see'))
     }, { timeout: 20_000 })
     .toBe(true)
 
@@ -443,17 +444,16 @@ test('a production edits a published casting from the app, and applicants are to
     }, { timeout: 20_000 })
     .toBe('Marseille')
 
-  // Le candidat est prévenu, parce que le lieu fait partie de son travail.
+  // Rules : seuls deadline, consignes, sides et dates préviennent. Le lieu est
+  // enregistré, sans réveiller personne.
   await expect
     .poll(async () => {
-      const { data } = await admin
-        .from('notifications')
-        .select('id')
-        .eq('recipient_id', talentId)
-        .eq('type', 'casting_updated')
+      const { data } = await admin.from('events').select('id').eq('entity_id', casting!.id).eq('type', 'CASTING_UPDATED')
       return data?.length ?? 0
     }, { timeout: 20_000 })
     .toBe(1)
+  const { data: woken } = await admin.from('notifications').select('id').eq('recipient_id', talentId).eq('type', 'casting_updated')
+  expect(woken ?? []).toHaveLength(0)
 
   await admin.from('projects').delete().eq('id', project!.id)
   await admin.from('organizations').delete().eq('id', org!.id)

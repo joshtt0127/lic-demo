@@ -214,7 +214,18 @@ export function CastingRoomPage() {
     })
   }, [inRole, query, statusFilter, rating, by, teamRatings.data, playlistId, playlists.data, labelId, applied.data, incompleteOnly, assignedFilter, solo, assignments.data, profile?.id])
   const sections = useMemo(() => sortQueue(filtered, sort, dir, LANES), [filtered, sort, dir])
-  const ordered = useMemo(() => sections.flatMap((section) => section.items), [sections])
+  // Le Board range par statut : il montre toutes les auditions filtrées, quel que
+  // soit le classement (Intelligence Feed et Discovery se partagent la liste).
+  const ordered = useMemo(
+    () => (view === 'board' ? sortQueue(filtered, 'date', 'desc', LANES)[0]?.items ?? [] : sections.flatMap((section) => section.items)),
+    [sections, view, filtered],
+  )
+  // CHG‑21 : Intelligence Feed ne montre que les talents connus ; s'il n'y en a
+  // pas encore, l'état vide renvoie vers Discovery plutôt que « Nothing matches ».
+  const toDiscover = useMemo(
+    () => (sort === 'intelligence' ? sortQueue(filtered, 'discovery', dir, LANES).reduce((n, section) => n + section.items.length, 0) : 0),
+    [sort, filtered, dir],
+  )
 
   // ?watch=<application> : le Command Center ouvre le player sur une audition précise
   // (un désaccord d'équipe, par exemple). Une seule fois, puis le paramètre s'efface.
@@ -253,7 +264,11 @@ export function CastingRoomPage() {
     incompleteOnly && 'Incomplete',
     query.trim() && `“${query.trim()}”`,
   ].filter(Boolean) as string[]
-  const newAuditions = useMemo(() => ordered.filter((item) => item.status === 'submitted'), [ordered])
+  // « N new » et « Watch new auditions » : toutes les auditions New du rôle, quel que soit le classement.
+  const newAuditions = useMemo(
+    () => sortQueue(inRole.filter((item) => item.status === 'submitted'), 'date', 'asc', LANES)[0]?.items ?? [],
+    [inRole],
+  )
   // Rules : compteurs de nos statuts (filtre Status et barre de progression), sur le rôle choisi.
   const statusCounts = useMemo(() => {
     const counts = Object.fromEntries(CANDIDATE_STATUSES.map((status) => [status, 0])) as Record<CandidateStatus, number>
@@ -548,7 +563,7 @@ export function CastingRoomPage() {
             The Casting Room — {projectTitle}
           </h1>
           <p className="mt-1 text-[13.5px] text-muted">
-            {all.length.toLocaleString('en-US')} submission{all.length === 1 ? '' : 's'} · {newAuditions.length} new
+            {all.length.toLocaleString('en-US')} submission{all.length === 1 ? '' : 's'} · {all.filter((item) => item.status === 'submitted').length} new
           </p>
         </div>
         {newAuditions.length > 0 && (
@@ -803,6 +818,12 @@ export function CastingRoomPage() {
 
       {inRole.length === 0 ? (
         <EmptyState title="No audition yet" description="Auditions appear here as soon as talents apply." />
+      ) : ordered.length === 0 && toDiscover > 0 ? (
+        <EmptyState
+          title="No known talent yet"
+          description={`Intelligence Feed lists talents your team already knows. ${toDiscover} ${toDiscover === 1 ? 'audition is' : 'auditions are'} waiting in Discovery.`}
+          action={<Button onClick={() => setParam('sort', 'discovery')}>Open Discovery</Button>}
+        />
       ) : ordered.length === 0 ? (
         <EmptyState title="Nothing matches" description="Try another filter: every audition is still here." />
       ) : view === 'board' ? (
