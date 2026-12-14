@@ -87,7 +87,8 @@ export function StudioLayout() {
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-3 rounded-field px-3 py-2.5 text-[15px] font-semibold transition-colors',
-                    isActive
+                    // CHG‑10 : la page d'un projet (/studio/casting/…) reste sous My Projects.
+                    isActive || (to === '/studio/projects' && location.pathname.startsWith('/studio/casting/'))
                       ? 'bg-card text-ink shadow-card'
                       : 'text-muted hover:bg-card/60 hover:text-ink',
                   )
@@ -165,7 +166,7 @@ export function StudioLayout() {
                 className={({ isActive }) =>
                   cn(
                     'flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors',
-                    isActive ? 'bg-ink text-white' : 'text-muted',
+                    isActive || (to === '/studio/projects' && location.pathname.startsWith('/studio/casting/')) ? 'bg-ink text-white' : 'text-muted',
                   )
                 }
               >

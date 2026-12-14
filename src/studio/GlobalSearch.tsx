@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { FolderOpen, Search } from 'lucide-react'
+import { Clapperboard, FolderOpen, Search, X } from 'lucide-react'
 import { Avatar } from '@/components/ui'
-import { useOrgProjects } from '@/features/studio/queries'
+import { useMyProjects } from '@/features/studio/queries'
+import { useAuth } from '@/features/auth/AuthProvider'
 import { searchTalentsByName } from '@/data/repositories/talentInvites'
 import { cn } from '@/lib/cn'
 
 /**
  * La recherche globale du top bar (CHG‑11) : un talent par son nom ouvre son
  * profil (S‑24, d'où « Invite to a role »), un projet ouvre sa Casting Room.
- * Elle remplace le Talent Recruiter.
+ * Elle remplace le Talent Recruiter. Un rôle ouvre la Casting Room filtrée
+ * sur lui. Sur téléphone, une icône l'ouvre en plein écran.
  */
-export function GlobalSearch({ orgId }: { orgId: string | undefined }) {
+export function GlobalSearch(_props: { orgId?: string | undefined }) {
+  const { profile } = useAuth()
+  const [phoneOpen, setPhoneOpen] = useState(false)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -26,10 +30,17 @@ export function GlobalSearch({ orgId }: { orgId: string | undefined }) {
     enabled: term.length >= 2,
     staleTime: 30_000,
   })
-  const projects = useOrgProjects(orgId)
-
+  // Tous mes projets, toutes organisations confondues (Member ou Guest).
+  const mine = useMyProjects(profile?.id)
+  const needle = term.toLowerCase()
   const projectHits = term.length >= 2
-    ? (projects.data ?? []).filter((project) => project.title.toLowerCase().includes(term.toLowerCase())).slice(0, 4)
+    ? (mine.data ?? []).filter((summary) => (summary.casting.project?.title ?? '').toLowerCase().includes(needle)).slice(0, 4)
+    : []
+  const roleHits = term.length >= 2
+    ? (mine.data ?? [])
+        .flatMap((summary) => summary.casting.roles.map((role) => ({ role, summary })))
+        .filter(({ role }) => role.name.toLowerCase().includes(needle))
+        .slice(0, 4)
     : []
   const talentHits = (talents.data ?? []).slice(0, 6)
   const hits = [
@@ -40,12 +51,19 @@ export function GlobalSearch({ orgId }: { orgId: string | undefined }) {
       avatar: talent.avatarUrl,
       to: `/studio/talent/${talent.profileId}`,
     })),
-    ...projectHits.map((project) => ({
-      key: `p-${project.id}`,
-      label: project.title,
+    ...projectHits.map((summary) => ({
+      key: `p-${summary.projectId}`,
+      label: summary.casting.project?.title ?? 'Project',
       hint: 'Project',
       avatar: undefined as string | null | undefined,
-      to: `/studio/projects/${project.id}/open`,
+      to: `/studio/projects/${summary.projectId}/open`,
+    })),
+    ...roleHits.map(({ role, summary }) => ({
+      key: `r-${role.id}`,
+      label: role.name,
+      hint: `Role · ${summary.casting.project?.title ?? ''}`,
+      avatar: undefined as string | null | undefined,
+      to: `/studio/casting/${summary.casting.id}/review?role=${role.id}`,
     })),
   ]
 
@@ -60,11 +78,24 @@ export function GlobalSearch({ orgId }: { orgId: string | undefined }) {
 
   function go(to: string) {
     setOpen(false)
+    setPhoneOpen(false)
     setQuery('')
     navigate(to)
   }
 
   return (
+    <>
+    <button
+      type="button"
+      onClick={() => {
+        setPhoneOpen(true)
+        setOpen(true)
+      }}
+      aria-label="Search"
+      className="ml-auto flex h-10 w-10 items-center justify-center rounded-btn text-ink hover:bg-ink/5 sm:hidden"
+    >
+      <Search className="h-5 w-5" />
+    </button>
     <form
       ref={box}
       role="search"
@@ -73,7 +104,10 @@ export function GlobalSearch({ orgId }: { orgId: string | undefined }) {
         const hit = hits[cursor]
         if (hit) go(hit.to)
       }}
-      className="relative mx-auto hidden h-12 w-full min-w-0 max-w-[840px] items-center sm:flex"
+      className={cn(
+        'relative mx-auto h-12 w-full min-w-0 max-w-[840px] items-center sm:flex',
+        phoneOpen ? 'fixed inset-x-3 top-3 z-50 flex w-auto' : 'hidden',
+      )}
     >
       <Search className="pointer-events-none absolute left-4 h-[18px] w-[18px] text-muted" />
       <input
@@ -125,11 +159,11 @@ export function GlobalSearch({ orgId }: { orgId: string | undefined }) {
                       <Avatar src={hit.avatar ?? undefined} name={hit.label} size="sm" />
                     ) : (
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-paper text-muted">
-                        <FolderOpen className="h-4 w-4" />
+                        {hit.key.startsWith('r-') ? <Clapperboard className="h-4 w-4" /> : <FolderOpen className="h-4 w-4" />}
                       </span>
                     )}
                     <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{hit.label}</span>
-                    <span className="text-[12px] text-muted">{hit.hint}</span>
+                    <span className="max-w-[45%] truncate text-[12px] text-muted">{hit.hint}</span>
                   </button>
                 </li>
               ))}
@@ -137,6 +171,21 @@ export function GlobalSearch({ orgId }: { orgId: string | undefined }) {
           )}
         </div>
       )}
+      {phoneOpen && (
+        <button
+          type="button"
+          onClick={() => {
+            setPhoneOpen(false)
+            setOpen(false)
+          }}
+          aria-label="Close search"
+          className="ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-btn bg-card text-ink sm:hidden"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      )}
     </form>
+    {phoneOpen && <div className="fixed inset-0 z-40 bg-ink/30 sm:hidden" aria-hidden onClick={() => setPhoneOpen(false)} />}
+    </>
   )
 }

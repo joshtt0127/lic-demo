@@ -485,3 +485,70 @@ export async function printPages(pages: HTMLCanvasElement[], paper: 'A4' | 'A3',
     urls.forEach((url) => URL.revokeObjectURL(url))
   }, 60_000)
 }
+
+/**
+ * CHG‑13 : un vrai PDF, une page par carte (personnage, photo, nom). Écrit à
+ * la main (images JPEG en DCTDecode), sans bibliothèque : chaque page est une
+ * image pleine page au format A4 portrait.
+ */
+export async function canvasesToPdf(canvases: HTMLCanvasElement[]): Promise<Blob> {
+  const encoder = new TextEncoder()
+  const chunks: Uint8Array[] = []
+  const offsets: number[] = []
+  let length = 0
+  const push = (part: Uint8Array | string) => {
+    const bytes = typeof part === 'string' ? encoder.encode(part) : part
+    chunks.push(bytes)
+    length += bytes.length
+  }
+  const object = (id: number, body: () => void) => {
+    offsets[id] = length
+    push(`${id} 0 obj\n`)
+    body()
+    push('\nendobj\n')
+  }
+
+  const pageWidth = 595.28
+  const pageHeight = 841.89
+  const images: { bytes: Uint8Array; width: number; height: number }[] = []
+  for (const canvas of canvases) {
+    const blob = await canvasToBlob(canvas, 'image/jpeg', 0.9)
+    images.push({ bytes: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height })
+  }
+
+  push('%PDF-1.4\n%âãÏÓ\n')
+  const pageIds = images.map((_, index) => 3 + index * 3)
+  object(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'))
+  object(2, () => push(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${images.length} >>`))
+  images.forEach((image, index) => {
+    const pageId = pageIds[index]
+    const contentId = pageId + 1
+    const imageId = pageId + 2
+    // L'image tient dans la page, centrée, sans être déformée.
+    const scale = Math.min(pageWidth / image.width, pageHeight / image.height)
+    const width = image.width * scale
+    const height = image.height * scale
+    const x = (pageWidth - width) / 2
+    const y = (pageHeight - height) / 2
+    const content = `q ${width.toFixed(2)} 0 0 ${height.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im${index} Do Q`
+    object(pageId, () =>
+      push(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im${index} ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`,
+      ),
+    )
+    object(contentId, () => push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`))
+    object(imageId, () => {
+      push(
+        `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.bytes.length} >>\nstream\n`,
+      )
+      push(image.bytes)
+      push('\nendstream')
+    })
+  })
+  const total = 3 + images.length * 3
+  const xref = length
+  push(`xref\n0 ${total}\n0000000000 65535 f \n`)
+  for (let id = 1; id < total; id += 1) push(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`)
+  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
+  return new Blob(chunks as BlobPart[], { type: 'application/pdf' })
+}

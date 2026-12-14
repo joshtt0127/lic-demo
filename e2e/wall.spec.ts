@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { signInAs } from './env'
 
@@ -165,6 +166,17 @@ test.describe('The Wall', () => {
     const download = page.waitForEvent('download')
     await dialog.getByRole('button', { name: 'Download wallpaper' }).click()
     expect((await download).suggestedFilename()).toBe('clem-the-wall-2560x1440.png')
+
+    // CHG‑13 : un vrai PDF, une carte par page.
+    await page.getByRole('button', { name: 'Export' }).click()
+    await dialog.getByRole('button', { name: /^PDF/ }).click()
+    const pdf = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: 'Download PDF' }).click()
+    const file = await pdf
+    expect(file.suggestedFilename()).toBe('clem-the-wall.pdf')
+    const bytes = readFileSync((await file.path())!)
+    expect(bytes.subarray(0, 5).toString()).toBe('%PDF-')
+    expect(bytes.toString('latin1')).toContain('/Type /Page ')
   })
 })
 

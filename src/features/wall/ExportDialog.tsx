@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Download, Image as ImageIcon, Monitor, Presentation, Printer, X, FileSpreadsheet } from 'lucide-react'
+import { AlertTriangle, Download, FileText, Image as ImageIcon, Monitor, Presentation, Printer, X, FileSpreadsheet } from 'lucide-react'
 import { Button, Checkbox } from '@/components/ui'
 import { useToast } from '@/components/Toast'
 import { cn } from '@/lib/cn'
 import {
   canvasToBlob,
+  canvasesToPdf,
   downloadBlob,
   paginate,
   printPages,
@@ -23,7 +24,7 @@ import {
  * L'aperçu est le vrai rendu, en petit : ce qu'on voit est ce qu'on exporte.
  */
 
-type Output = 'image' | 'wallpaper' | 'print' | 'presentation'
+type Output = 'image' | 'wallpaper' | 'print' | 'pdf' | 'presentation'
 type Paper = 'A4' | 'A3'
 type Orientation = 'landscape' | 'portrait'
 
@@ -107,6 +108,8 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
       return { width: preset.width, height: preset.height as number | null, minNamePx: (16 * preset.height) / 1080 }
     }
     if (output === 'presentation') return { width: 2560, height: 1440 as number | null, minNamePx: 21 }
+    // PDF : une carte par page A4 portrait.
+    if (output === 'pdf') return { width: 1240, height: 1754 as number | null, minNamePx: 28 }
     if (output === 'print') {
       const mm = PAPER_MM[paper]
       const [w, h] = orientation === 'landscape' ? [mm.w, mm.h] : [mm.h, mm.w]
@@ -119,6 +122,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
 
   /** Les pages à imprimer (une seule pour les autres sorties). */
   const pages = useMemo(() => {
+    if (output === 'pdf') return doc.cards.length > 0 ? doc.cards.map((card) => [card]) : [doc.cards]
     if (output !== 'print' || target.height == null) return [doc.cards]
     // Même calcul que le rendu : la zone de grille d'une page.
     const W = target.width
@@ -178,7 +182,26 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
     setBusy(true)
     try {
       const base = `${slug(source.document.title)}-the-wall${scoped.label === 'All Roles' ? '' : `-${slug(scoped.label)}`}`
-      if (output === 'print') {
+      if (output === 'pdf') {
+        const canvases = []
+        for (let index = 0; index < pages.length; index += 1) {
+          const { canvas } = await renderWall(
+            { ...doc, cards: pages[index] },
+            {
+              width: target.width,
+              height: target.height,
+              includeStats: stats,
+              footer,
+              theme: 'light',
+              minNamePx: target.minNamePx,
+              pageLabel: `${index + 1} / ${pages.length}`,
+            },
+          )
+          canvases.push(canvas)
+        }
+        downloadBlob(await canvasesToPdf(canvases), `${base}.pdf`)
+        toast('PDF downloaded')
+      } else if (output === 'print') {
         const canvases = []
         for (let index = 0; index < pages.length; index += 1) {
           const { canvas } = await renderWall(
@@ -224,6 +247,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
     { key: 'image', label: 'Image', hint: 'High-resolution PNG or JPEG', icon: ImageIcon },
     { key: 'wallpaper', label: 'Wallpaper', hint: 'Full HD, QHD or 4K desktop', icon: Monitor },
     { key: 'print', label: 'Print', hint: 'A4 or A3, multi-page', icon: Printer },
+    { key: 'pdf', label: 'PDF', hint: 'One card per role, A4', icon: FileText },
     { key: 'presentation', label: 'Presentation', hint: 'For directors & studios', icon: Presentation },
   ]
 
@@ -409,7 +433,7 @@ export function ExportDialog({ source, onClose }: { source: ExportSource; onClos
               icon={output === 'print' ? <Printer className="h-4 w-4" /> : <Download className="h-4 w-4" />}
               className="flex-1 sm:flex-none"
             >
-              {busy ? 'Preparing…' : output === 'print' ? 'Print' : output === 'wallpaper' ? 'Download wallpaper' : `Download ${output === 'image' ? format.toUpperCase() : 'PNG'}`}
+              {busy ? 'Preparing…' : output === 'print' ? 'Print' : output === 'pdf' ? 'Download PDF' : output === 'wallpaper' ? 'Download wallpaper' : `Download ${output === 'image' ? format.toUpperCase() : 'PNG'}`}
             </Button>
           </div>
         </div>
