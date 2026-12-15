@@ -65,6 +65,9 @@ export function CountryField({
 }) {
   const known = value === '' || COUNTRIES.includes(value)
   const [freeText, setFreeText] = useState(!known)
+  // Le focus va au champ libre seulement quand on vient de choisir « Other » :
+  // un pays déjà saisi ne doit pas faire défiler la page à l'ouverture.
+  const [justChose, setJustChose] = useState(false)
 
   if (freeText) {
     return (
@@ -77,7 +80,7 @@ export function CountryField({
           onBlur={() => {
             if (!value.trim()) setFreeText(false)
           }}
-          autoFocus
+          autoFocus={justChose}
         />
       </FormField>
     )
@@ -92,6 +95,7 @@ export function CountryField({
           if (event.target.value === OTHER) {
             onChange('')
             setFreeText(true)
+            setJustChose(true)
             return
           }
           onChange(event.target.value)

@@ -107,6 +107,13 @@ export async function describeInvite(
   return (data as { email: string; what: string; expired: boolean; used: boolean } | null) ?? null
 }
 
+/** S‑07 : un lien expiré prévient la personne qui a invité (une fois par jour au plus). */
+export async function requestNewInvite(token: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('request_new_invite', { p_token: token })
+  if (error) throw error
+  return Boolean(data)
+}
+
 /** Le casting (un par projet) d'un projet : là où la project page s'ouvre. */
 export async function castingOfProject(projectId: string): Promise<string | null> {
   const { data } = await supabase.from('casting_calls').select('id').eq('project_id', projectId).limit(1).maybeSingle()

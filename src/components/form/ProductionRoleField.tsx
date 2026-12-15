@@ -7,7 +7,9 @@ export const PRODUCTION_ROLES = ['Casting Director', 'Producer', 'Director', 'Ca
 export function splitProductionRole(value: string | null | undefined): { choice: string; other: string } {
   const text = value?.trim() ?? ''
   if (!text) return { choice: '', other: '' }
-  return (PRODUCTION_ROLES as readonly string[]).includes(text) ? { choice: text, other: '' } : { choice: 'Other', other: text }
+  // « Casting director » tapé à la main est la même fonction que « Casting Director ».
+  const known = (PRODUCTION_ROLES as readonly string[]).find((role) => role.toLowerCase() === text.toLowerCase())
+  return known ? { choice: known, other: '' } : { choice: 'Other', other: text }
 }
 
 export function joinProductionRole(choice: string, other: string): string | null {

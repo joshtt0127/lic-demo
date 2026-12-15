@@ -50,8 +50,7 @@ export function Onboarding() {
         eyebrow="Welcome to Let It Cast"
         title={t('onb.accountType.title')}
         subtitle={t('onb.accountType.subtitle')}
-        step={1}
-        totalSteps={2}
+        // CHG‑15 : le choix du compte n'affiche aucun compteur ; il commence à l'onboarding.
         progressPlacement="header"
         panel={false}
       >

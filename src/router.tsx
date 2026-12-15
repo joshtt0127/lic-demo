@@ -69,16 +69,11 @@ export const router = createBrowserRouter([
 
   // Le lien d'invitation reçu par e-mail : il survit au détour par la connexion.
   {
+    // S‑07 : public. Sans session, la page d'accueil de l'invitation ; avec, l'acceptation.
     path: '/invite/:token',
-    element: <RequireAuth />,
-    children: [
-      {
-        index: true,
-        lazy: freshChunk(async () => ({
-          Component: (await import('./pages/InviteAcceptPage')).InviteAcceptPage,
-        })),
-      },
-    ],
+    lazy: freshChunk(async () => ({
+      Component: (await import('./pages/InviteAcceptPage')).InviteRoute,
+    })),
   },
 
   // La console d'exploitation LIC.

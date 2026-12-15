@@ -577,7 +577,7 @@ export function WallPage() {
                 aria-checked={active}
                 onClick={() => setBoard(view.board)}
                 className={cn(
-                  'inline-flex h-9 items-center rounded-inner px-3.5 text-[13.5px] font-semibold transition-colors',
+                  'inline-flex h-9 items-center whitespace-nowrap rounded-inner px-2.5 text-[13px] font-semibold transition-colors sm:px-3.5 sm:text-[13.5px]',
                   active ? 'bg-card text-ink shadow-sm' : 'text-muted hover:text-ink',
                 )}
               >

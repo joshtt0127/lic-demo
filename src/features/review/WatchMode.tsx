@@ -284,15 +284,17 @@ export function WatchMode({
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`Watching ${item.name}`} className="fixed inset-0 z-[90] flex flex-col bg-[#0d0c09] text-white">
-      <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
-        <Avatar src={item.avatar_url ?? undefined} name={item.name} size="sm" />
+      <header className="flex items-center gap-2 border-b border-white/10 px-3 py-3 sm:gap-3 sm:px-6">
+        <span className="hidden sm:block">
+          <Avatar src={item.avatar_url ?? undefined} name={item.name} size="sm" />
+        </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-display text-[17px] font-bold">{item.name}</p>
           <p className="truncate text-[12.5px] text-white/60">
             {[item.role_name, item.city].filter(Boolean).join(' · ')}
           </p>
           {/* Rules : l'indicateur de vues, sous le nom, total de l'équipe. */}
-          <p className="text-[12px] text-white/55">{viewCount === 0 ? 'Not viewed yet' : `${viewCount} view${viewCount > 1 ? 's' : ''}`}</p>
+          <p className="truncate text-[12px] text-white/55">{viewCount === 0 ? 'Not viewed yet' : `${viewCount} view${viewCount > 1 ? 's' : ''}`}</p>
         </div>
         <label className="flex items-center gap-2">
           <span className="sr-only">Go to audition</span>
@@ -306,7 +308,7 @@ export function WatchMode({
               const target = (castingItems ?? []).find((candidate) => candidate.application_id === id)
               if (target) onJump?.(target)
             }}
-            className="h-9 w-24 rounded-btn border border-white/15 bg-white/5 px-2 font-mono text-[12.5px] text-white sm:w-auto sm:max-w-[220px]"
+            className="h-9 w-16 rounded-btn border border-white/15 bg-white/5 px-1.5 font-mono text-[12.5px] text-white sm:w-auto sm:max-w-[320px] sm:px-2"
           >
             {(castingItems && castingItems.length > 0 ? castingItems : items).map((candidate, position) => (
               <option key={candidate.application_id} value={candidate.application_id} className="text-ink">

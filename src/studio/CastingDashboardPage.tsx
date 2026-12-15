@@ -569,7 +569,7 @@ export function CastingDashboardPage() {
                   setAddingRole(true)
                 }}
               >
-                Add role
+                <span className="whitespace-nowrap">Add role</span>
               </Button>
             </div>
           </div>

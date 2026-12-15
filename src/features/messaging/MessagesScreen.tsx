@@ -306,12 +306,15 @@ export function MessagesScreen() {
                   </div>
                 )}
                 <div className="flex items-center gap-2">
-                  <Input
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    placeholder={t('messages.write')}
-                    className="flex-1"
-                  />
+                  {/* Le champ prend toute la largeur (Input s'enveloppe d'un conteneur). */}
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      value={draft}
+                      onChange={(event) => setDraft(event.target.value)}
+                      placeholder={t('messages.write')}
+                      className="w-full"
+                    />
+                  </div>
                   <button
                     type="submit"
                     disabled={!draft.trim() || send.isPending}

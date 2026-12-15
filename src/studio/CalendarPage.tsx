@@ -110,7 +110,8 @@ export function CalendarPage() {
         at: casting.deadline_at,
         kind: 'deadline',
         label: 'Submissions close',
-        detail: `${casting.project?.title ?? casting.title} — ${casting.title}`,
+        // Un casting par projet, invisible à l'écran : on nomme le projet.
+        detail: casting.project?.title ?? casting.title,
         href: `/studio/casting/${casting.id}/review`,
       })
     }
@@ -203,7 +204,7 @@ export function CalendarPage() {
     const at = new Date(year, month - 1, day, 23, 59).toISOString()
     try {
       await mutations.updateCasting.mutateAsync({ id: casting.id, input: { deadlineAt: at } })
-      toast(`Submissions for ${casting.title} close on ${formatDate(at)}`)
+      toast(`Submissions for ${casting.project?.title ?? casting.title} close on ${formatDate(at)}`)
       setDeadlineFor('')
     } catch (updateError) {
       setError(errorMessage(updateError, 'Could not set that deadline'))
@@ -448,8 +449,7 @@ export function CalendarPage() {
                     <option value="">Pick a casting…</option>
                     {undated.map((casting) => (
                       <option key={casting.id} value={casting.id}>
-                        {casting.project?.title ? `${casting.project.title} — ` : ''}
-                        {casting.title}
+                        {casting.project?.title ?? casting.title}
                       </option>
                     ))}
                   </SelectInput>

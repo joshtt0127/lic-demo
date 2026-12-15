@@ -79,7 +79,10 @@ export function ProjectHeader({
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
+  // Le bloc collant est frère du header complet, pas son enfant : un élément
+  // sticky ne colle que dans son parent, et le header complet s'arrête aux onglets.
   return (
+    <>
     <div className="flex flex-col gap-3">
       <Link
         to={back?.to ?? '/studio/projects'}
@@ -106,7 +109,7 @@ export function ProjectHeader({
               <ProjectStatusBadges status={project.status} visibility={casting?.visibility as Visibility | undefined} />
             )}
           </p>
-          {(line || subtitle) && <p className="truncate text-[13px] text-muted">{line || subtitle}</p>}
+          {(line || subtitle) && <p className="text-[13px] leading-snug text-muted">{line || subtitle}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {project?.status === 'draft' && mayEdit && (
@@ -166,7 +169,9 @@ export function ProjectHeader({
         </div>
       </div>
       {inviting && project && mayEdit && <InviteTalentsModal projectId={projectId} onClose={() => setInviting(false)} />}
-      <div className="sticky top-[89px] z-20 -mx-4 bg-paper/95 px-4 backdrop-blur sm:-mx-8 sm:px-8">
+    </div>
+      {/* Sous lg, la barre du haut porte aussi la nav mobile (150 px). */}
+      <div className="sticky top-[149px] z-20 -mx-4 -mt-2 bg-paper/95 px-4 backdrop-blur sm:-mx-8 sm:-mt-3 sm:px-8 lg:top-[89px]">
       {compact && (
         <Link to={overview} className="block truncate pt-2 font-display text-[14px] font-extrabold text-ink hover:underline">
           {title}
@@ -191,7 +196,7 @@ export function ProjectHeader({
         })}
       </nav>
       </div>
-    </div>
+    </>
   )
 }
 

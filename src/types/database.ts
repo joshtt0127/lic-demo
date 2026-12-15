@@ -1282,6 +1282,10 @@ export type Database = {
         Args: { p_token: string }
         Returns: Record<string, unknown> | null
       }
+      request_new_invite: {
+        Args: { p_token: string }
+        Returns: boolean
+      }
       resend_invite: {
         Args: { p_invite: string }
         Returns: void
