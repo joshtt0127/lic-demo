@@ -133,16 +133,22 @@ test('a team reviews together, a Reviewer shortlists only, and a Viewer stays re
   await openReview(ownerPage)
   await expect(ownerPage.getByText('0 of 2 teammates reviewed')).toBeVisible()
   await ownerPage.getByLabel('Reason for your vote').fill('Right voice for Sam.')
+  // On attend la vraie réponse du vote : un refus serveur se lit alors tel quel,
+  // au lieu d'un compteur qui « ne bouge pas ».
+  const ownerVote = ownerPage.waitForResponse((response) => response.url().includes('/candidate_reviews') && response.request().method() !== 'GET', { timeout: 45_000 })
   await ownerPage.getByRole('button', { name: 'Yes', exact: true }).click()
-  await expect(ownerPage.getByText('1 of 2 teammates reviewed')).toBeVisible({ timeout: 20_000 })
+  expect((await ownerVote).status(), 'the vote is saved').toBeLessThan(300)
+  await expect(ownerPage.getByText('1 of 2 teammates reviewed')).toBeVisible({ timeout: 30_000 })
 
   // ── The member votes differently, and sees the owner's reason ──
   const memberPage = await signIn(member.email)
   await openReview(memberPage)
   await expect(memberPage.getByText('1 of 2 teammates reviewed')).toBeVisible({ timeout: 20_000 })
   await expect(memberPage.getByText('Right voice for Sam.')).toBeVisible()
+  const memberVote = memberPage.waitForResponse((response) => response.url().includes('/candidate_reviews') && response.request().method() !== 'GET', { timeout: 45_000 })
   await memberPage.getByRole('button', { name: 'Maybe' }).click()
-  await expect(memberPage.getByText('2 of 2 teammates reviewed')).toBeVisible({ timeout: 20_000 })
+  expect((await memberVote).status(), 'the vote is saved').toBeLessThan(300)
+  await expect(memberPage.getByText('2 of 2 teammates reviewed')).toBeVisible({ timeout: 30_000 })
 
   // A Team Reviewer may rate, comment and shortlist, but not pass (default matrix).
   await expect(memberPage.getByRole('dialog').getByRole('button', { name: 'Shortlist', exact: true })).toBeVisible()

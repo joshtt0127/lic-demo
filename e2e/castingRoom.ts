@@ -7,7 +7,8 @@ import { expect, type Page } from '@playwright/test'
  */
 export async function openFullReview(page: Page, castingId: string, name: string): Promise<void> {
   await page.goto(`/studio/casting/${castingId}/review`)
-  await expect(page.getByRole('heading', { name: /The Casting Room/ })).toBeVisible({ timeout: 20_000 })
+  // Premier chargement d'un nouveau contexte : le serveur de dev peut être lent en fin de suite.
+  await expect(page.getByRole('heading', { name: /The Casting Room/ })).toBeVisible({ timeout: 45_000 })
   // Intelligence Feed ne montre que les talents déjà connus (CHG‑21) : la date les montre tous.
   await page.getByRole('radio', { name: 'Submission Date' }).click()
   await page.getByRole('button', { name: `Watch ${name}’s audition` }).first().click({ timeout: 20_000 })
