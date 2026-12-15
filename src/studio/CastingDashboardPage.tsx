@@ -928,11 +928,12 @@ function RolesTable({
                       .join(' · ') || 'No criteria set'}
                   </span>
                 </button>
-                {draftBadge(role)}
                 <Tag tone={role.role_type === 'lead' ? 'link' : 'cream'}>
                   {ROLE_TYPE_LABEL[role.role_type]}
                 </Tag>
               </div>
+              {/* Sous le nom, pour que le nom du rôle tienne sur la ligne. */}
+              <div className="pl-11">{draftBadge(role)}</div>
 
               <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
                 {auditionsHref ? (

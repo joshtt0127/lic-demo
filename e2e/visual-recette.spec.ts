@@ -124,12 +124,11 @@ test('every production screen, desktop and phone', async ({ page, browser }) => 
 
   // S‑23 : Invite talents (modale du header).
   await page.goto(`/studio/casting/${CASTING}/review`)
-  const invite = page.getByRole('button', { name: 'Invite talents' })
-  if (await invite.count()) {
-    await invite.click()
-    await shoot(page, 'S23-invite-talents')
-    await page.keyboard.press('Escape')
-  }
+  await expect(page.getByRole('heading', { name: /The Casting Room/ })).toBeVisible({ timeout: 45_000 })
+  await page.getByRole('button', { name: 'Invite talents' }).first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await shoot(page, 'S23-invite-talents')
+  await page.keyboard.press('Escape')
 
   // S‑12 : un Draft de Peter, s'il en a un (sinon l'étape 1 suffit).
   const { data: draft } = await admin.from('projects').select('id').eq('status', 'draft').eq('created_by', (await admin.from('profiles').select('id').eq('email', 'peter@letitcast.demo').maybeSingle()).data?.id ?? '').limit(1)
