@@ -39,7 +39,7 @@ test('a visitor with no account reads a shared casting, and nothing else', async
     .eq('id', producerId)
 
   const orgName = `Open Films ${stamp}`
-  const { data: org } = await admin
+  const { data: org, error: orgError } = await admin
     .from('organizations')
     .insert({
       name: orgName,
@@ -49,6 +49,7 @@ test('a visitor with no account reads a shared casting, and nothing else', async
     })
     .select('id')
     .single()
+  expect(orgError?.message ?? null).toBeNull()
   await admin
     .from('organization_members')
     .insert({ org_id: org!.id, profile_id: producerId, role: 'owner', status: 'active' })
