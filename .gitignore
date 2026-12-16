@@ -30,3 +30,4 @@ playwright-report
 .vercel
 scripts/.tmp/
 tsconfig.tsbuildinfo
+audit-output/

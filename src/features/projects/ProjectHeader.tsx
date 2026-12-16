@@ -100,7 +100,8 @@ export function ProjectHeader({
         >
           {posterUrl ? <img src={posterUrl} alt="" className="h-full w-full object-cover" /> : <Film className="h-5 w-5 text-muted" aria-hidden />}
         </Link>
-        <div className="min-w-0 flex-1">
+        {/* Au moins 26rem pour le titre et sa ligne : sinon les boutons passent dessous. */}
+        <div className="min-w-0 flex-1 basis-[min(100%,26rem)]">
           <p className="flex flex-wrap items-center gap-2">
             <Link to={overview} className="truncate font-display text-[1.15rem] font-extrabold text-ink hover:underline">
               {title}

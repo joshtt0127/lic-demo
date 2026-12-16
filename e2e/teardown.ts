@@ -36,8 +36,27 @@ export default async function teardown() {
   let removed = 0
   for (const org of ((orphans ?? []) as unknown as OrphanJoin[])) {
     if ((org.organization_members ?? []).length > 0) continue
-    await admin.from('organizations').delete().eq('id', org.id)
+    const { error } = await admin.from('organizations').delete().eq('id', org.id)
+    if (error) {
+      console.warn(`[teardown] organization ${org.name} not removed: ${error.message} ${error.details ?? ""}`)
+      continue
+    }
     removed += 1
+  }
+
+  // A notification about an application that no longer exists leads nowhere:
+  // the demo accounts kept « MasterChef test 179… » in their bell.
+  const { data: notes } = await admin.from('notifications').select('id, entity_id').eq('entity_type', 'application')
+  const ids = [...new Set((notes ?? []).map((note) => note.entity_id).filter(Boolean))] as string[]
+  const alive = new Set<string>()
+  for (let index = 0; index < ids.length; index += 100) {
+    const { data: found } = await admin.from('applications').select('id').in('id', ids.slice(index, index + 100))
+    for (const row of found ?? []) alive.add(row.id)
+  }
+  const dead = (notes ?? []).filter((note) => note.entity_id && !alive.has(note.entity_id)).map((note) => note.id)
+  if (dead.length > 0) {
+    const { error } = await admin.from('notifications').delete().in('id', dead)
+    if (!error) removed += dead.length
   }
 
   // A conversation whose members are all gone is unreachable by anyone.

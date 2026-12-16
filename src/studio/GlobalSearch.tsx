@@ -143,7 +143,11 @@ export function GlobalSearch(_props: { orgId?: string | undefined }) {
         >
           {hits.length === 0 ? (
             <p className="px-4 py-3 text-[14px] text-muted">
-              {talents.isFetching ? 'Searching…' : `Nothing matches « ${term} »`}
+              {talents.isFetching || mine.isLoading
+                ? 'Searching…'
+                : talents.isError || mine.error
+                  ? 'Search is unavailable right now. Try again in a moment.'
+                  : `Nothing matches « ${term} »`}
             </p>
           ) : (
             <ul role="listbox" aria-label="Search results">

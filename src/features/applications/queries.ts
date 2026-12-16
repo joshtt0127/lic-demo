@@ -102,8 +102,15 @@ export async function listMyApplications(talentId: string): Promise<MyApplicatio
 
   return ((data ?? []) as unknown as Joined[]).map(({ roles, self_tapes, ...application }) => {
     const casting = roles?.casting_calls ?? null
+    // Rules : un « pass » ne se dit au talent qu'à la fin du projet (Completed
+    // ou Archived). Avant, toute l'app talent le lit comme « In review » : badge,
+    // étapes, rubrique Closed, fil d'accueil. Une seule règle, ici.
+    const project = casting?.projects ?? null
+    const ended = casting?.status === 'archived' || project?.status === 'cast' || project?.status === 'archived'
+    const status: ApplicationStatus = application.status === 'not_selected' && !ended ? 'under_review' : application.status
     return {
       ...application,
+      status,
       role: roles
         ? {
             id: roles.id,

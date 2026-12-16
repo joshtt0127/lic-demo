@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { ArrowLeft, Smartphone } from 'lucide-react'
 import { Logo } from '@/components/ui'
 import { PhoneFrame } from '@/components/PhoneFrame'
@@ -12,6 +12,9 @@ import { PhoneFrame } from '@/components/PhoneFrame'
  * the real one within a week.
  */
 export function PhonePreview() {
+  // Sur un vrai téléphone, un téléphone dessiné ne tient pas et ne sert à rien :
+  // l'app elle-même, en plein écran.
+  if (typeof window !== 'undefined' && window.innerWidth < 640) return <Navigate to="/talent" replace />
   return (
     <div className="flex min-h-screen flex-col bg-paper">
       <header className="flex items-center gap-3 border-b border-line bg-card px-4 py-3 sm:px-6">

@@ -250,7 +250,11 @@ export async function orgAnalytics(orgId: string): Promise<OrgAnalytics> {
       projectStatus: ((projects ?? []).find((project) => project.id === casting.project_id)?.status ?? 'draft') as ProjectStatus,
       deadlineAt: casting.deadline_at,
       roles: roles.length,
-      rolesFilled: roles.filter((role) => role.status === 'booked').length,
+      // Pourvu = un talent Cast sur le rôle, comme sur The Wall (Live). roles.status
+      // n'est plus tenu à jour depuis les six statuts : il disait 0 avec 3 Cast.
+      rolesFilled: roles.filter((role) =>
+        own.some((candidate) => candidate.role_id === role.id && candidate.status === 'cast'),
+      ).length,
       submissions: own.length,
       shortlisted: own.filter((candidate) =>
         ['shortlisted', 'callback', 'offer', 'cast'].includes(candidate.status),
@@ -287,7 +291,7 @@ export async function orgAnalytics(orgId: string): Promise<OrgAnalytics> {
           roleId: role.id,
           roleName: role.name,
           castingId: casting.id,
-          castingTitle: casting.title,
+          castingTitle: (projects ?? []).find((project) => project.id === casting.project_id)?.title ?? casting.title,
           reason: 'No candidate yet',
         })
         continue
@@ -303,7 +307,7 @@ export async function orgAnalytics(orgId: string): Promise<OrgAnalytics> {
           roleId: role.id,
           roleName: role.name,
           castingId: casting.id,
-          castingTitle: casting.title,
+          castingTitle: (projects ?? []).find((project) => project.id === casting.project_id)?.title ?? casting.title,
           reason: days < 0 ? 'Deadline passed, nobody shortlisted' : `Closes in ${days}d, nobody shortlisted`,
         })
       }
@@ -315,9 +319,7 @@ export async function orgAnalytics(orgId: string): Promise<OrgAnalytics> {
       castings: castings.length,
       published: castings.filter((casting) => liveProject(casting.project_id)).length,
       roles: roleIds.length,
-      rolesFilled: castings
-        .flatMap((casting) => casting.roles ?? [])
-        .filter((role) => role.status === 'booked').length,
+      rolesFilled: perCasting.reduce((sum, casting) => sum + casting.rolesFilled, 0),
       candidates: total,
       tapes: candidates.filter((candidate) => candidate.has_self_tape).length,
       shortlisted: candidates.filter((candidate) =>
